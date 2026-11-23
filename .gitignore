@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.DS_Store
+.env*
+data/
+private/
+runs/
+*.pt
+*.safetensors
+*.zip
+_chat.txt
+WhatsApp Chat*
