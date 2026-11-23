@@ -10,15 +10,17 @@ from torch import nn
 from torch.nn import functional as F
 from torch.nn.parallel import DistributedDataParallel
 
-PAD, EOS = 256, 257
+EOS = 256
 WINDOW = 256
 
 
 class Decoder(nn.Module):
     def __init__(self):
         super().__init__()
-        self.token = nn.Embedding(258, 64)
+        self.token = nn.Embedding(EOS + 1, 64)
         self.position = nn.Embedding(WINDOW, 64)
+        nn.init.normal_(self.token.weight, std=0.02)
+        nn.init.normal_(self.position.weight, std=0.02)
         self.blocks = nn.ModuleList([
             nn.TransformerEncoderLayer(64, 4, 256, dropout=0, batch_first=True,
                                        activation="gelu", norm_first=True)

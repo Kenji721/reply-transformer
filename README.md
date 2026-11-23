@@ -19,7 +19,9 @@ The first command that runs the trainer learns next-byte prediction on independe
 For a two-process smoke test (one process per GPU on CUDA, Gloo on CPU):
 
 ```sh
-torchrun --nnodes=1 --rdzv-backend=c10d --rdzv-endpoint=127.0.0.1:0 --nproc-per-node=2 train.py examples/public.txt runs/ddp.pt --steps 2
+# On macOS, select the loopback interface for this single-host test.
+if [ "$(uname -s)" = Darwin ]; then export GLOO_SOCKET_IFNAME=lo0; fi
+torchrun --nnodes=1 --master-addr=127.0.0.1 --master-port=29691 --nproc-per-node=2 train.py examples/public.txt runs/ddp.pt --steps 2
 ```
 
 ## Dataset and evaluation decisions
