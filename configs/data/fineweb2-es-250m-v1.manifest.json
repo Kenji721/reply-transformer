@@ -1,0 +1,304 @@
+{
+  "created_at": "2026-11-28T19:31:35",
+  "dataset": "HuggingFaceFW/fineweb-2",
+  "revision": "af9c13333eb981300149d5ca60a8e9d659b276b9",
+  "partition": "spa_Latn/train",
+  "tokenizer_path": "configs/tokenizers/whole_word_bytes_v1.json",
+  "tokenizer_sha256": "cd659ea3f51b061ef4c75acacda58ebf6f380009e04ba4d577e6b003e21d430c",
+  "dtype": "uint16",
+  "special_ids": {
+    "bos": 0,
+    "eos": 1
+  },
+  "row_groups_read": {
+    "data/spa_Latn/train/000_00028.parquet": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24
+    ],
+    "data/spa_Latn/train/000_00006.parquet": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24
+    ],
+    "data/spa_Latn/train/002_00004.parquet": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24
+    ],
+    "data/spa_Latn/train/001_00029.parquet": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23
+    ]
+  },
+  "http_bytes_downloaded": 198041572,
+  "http_range_requests": 190,
+  "counts": {
+    "fetched_docs": 98200,
+    "dropped_empty": 0,
+    "dropped_dev_overlap": 0,
+    "dropped_train_duplicate": 0,
+    "train_docs": 98200,
+    "train_utf8_bytes": 364743701,
+    "train_text_tokens": 254948031,
+    "train_eos_tokens": 98200,
+    "train_bos_tokens": 98200,
+    "train_total_tokens": 255144431,
+    "dev_docs_fixed": 800
+  },
+  "bytes_per_text_token": 1.4307,
+  "shards_count": 26,
+  "combined_shards_sha256": "b0c8badeef7746a5cfb383dea12c78d342b3ae8bafb09ba839cdaf6689ed375f",
+  "train_docs_gz": {
+    "file": "train_docs.jsonl.gz",
+    "bytes": 141509237,
+    "sha256": "8fa9329ca0ee19ef7d33f8501bfa32367a2ca1684c369838eb1bedb25682365d"
+  },
+  "shards": [
+    {
+      "file": "train_000.bin",
+      "tokens": 10000371,
+      "bytes": 20000742,
+      "sha256": "dc2e4dd372e8f17841adc2534dde8382e32410130cb7b3ef26bba6232271ab8d"
+    },
+    {
+      "file": "train_001.bin",
+      "tokens": 10009640,
+      "bytes": 20019280,
+      "sha256": "b03c5fc8cfb889c9aa365fc98352f347cc1b7e4d09a96d7a6a2da434ebf6bcf4"
+    },
+    {
+      "file": "train_002.bin",
+      "tokens": 10002179,
+      "bytes": 20004358,
+      "sha256": "ca1d4973b022d36ade96fc092dc3e9f7d28ba5277b7756b520b9536df6688486"
+    },
+    {
+      "file": "train_003.bin",
+      "tokens": 10000208,
+      "bytes": 20000416,
+      "sha256": "b674794715ed036f6d53049e21bf89ba826a573d402c4e27fb35214d6433d4bf"
+    },
+    {
+      "file": "train_004.bin",
+      "tokens": 10001899,
+      "bytes": 20003798,
+      "sha256": "04e3ea175b404c42fd065a1c32c38ee8529295678d43ab746ea2a7d64736154f"
+    },
+    {
+      "file": "train_005.bin",
+      "tokens": 10004121,
+      "bytes": 20008242,
+      "sha256": "169d16af63728ce958e05f8f9cd4f9aa73f5e8faeba3974363810d3481816fbb"
+    },
+    {
+      "file": "train_006.bin",
+      "tokens": 10006874,
+      "bytes": 20013748,
+      "sha256": "0f79ce9e34742b215a20eee02e09283399388f39db9e2a1ea6f4d872226f638c"
+    },
+    {
+      "file": "train_007.bin",
+      "tokens": 10005770,
+      "bytes": 20011540,
+      "sha256": "d688906d998bba34fbfa44d8319e2d2e8fb5d8d8c55a99cb3cd7696fb0254998"
+    },
+    {
+      "file": "train_008.bin",
+      "tokens": 10000510,
+      "bytes": 20001020,
+      "sha256": "90a15150fea1608d0317cd70b216c74981cfb8eaaca2ee45e2245f0eaab2a2c3"
+    },
+    {
+      "file": "train_009.bin",
+      "tokens": 10000784,
+      "bytes": 20001568,
+      "sha256": "1b950b7bd26bc62590fa84dc6441a44ad54770b140d8918c8adc1c680b179778"
+    },
+    {
+      "file": "train_010.bin",
+      "tokens": 10001760,
+      "bytes": 20003520,
+      "sha256": "d9d5d4abd789ab5f32bad20e6fceef86d333164b9bb96a1fe0749041e5433c1c"
+    },
+    {
+      "file": "train_011.bin",
+      "tokens": 10001679,
+      "bytes": 20003358,
+      "sha256": "6aadd63a7bdfbc3d8202f1a8ee54110fff22f93942e7bae4c0d0681922f0de75"
+    },
+    {
+      "file": "train_012.bin",
+      "tokens": 10002658,
+      "bytes": 20005316,
+      "sha256": "e5dcaef49cea485b9857016c461eb79da3b2ad0e2b9b8d194e91897d30b68d71"
+    },
+    {
+      "file": "train_013.bin",
+      "tokens": 10000177,
+      "bytes": 20000354,
+      "sha256": "c7b73bb54dd513ede583042a3face8a4826a659c5237afa4b1ea5be51ba03c03"
+    },
+    {
+      "file": "train_014.bin",
+      "tokens": 10010209,
+      "bytes": 20020418,
+      "sha256": "ae8e9737779e0d61d316c981d7743c4e9958bb77ead8e8a135571722200a4ada"
+    },
+    {
+      "file": "train_015.bin",
+      "tokens": 10002940,
+      "bytes": 20005880,
+      "sha256": "2e8d46cbacaa756d70ff0cb8a820da2a54a76a3e857705c69bf0d991392039c1"
+    },
+    {
+      "file": "train_016.bin",
+      "tokens": 10011944,
+      "bytes": 20023888,
+      "sha256": "9500ce08f2a880bf0def93eb12775286306b00bc0c4455f71aee3feb607a3f01"
+    },
+    {
+      "file": "train_017.bin",
+      "tokens": 10001557,
+      "bytes": 20003114,
+      "sha256": "ed706c7f6e857c5f22fff526053c55b90dea5c5c2f31b485b2f04273d7449bc8"
+    },
+    {
+      "file": "train_018.bin",
+      "tokens": 10001176,
+      "bytes": 20002352,
+      "sha256": "5109f78b7a6cdf643bc7c4d7ed469e3f51ebad9e97656325c18557297f8a7050"
+    },
+    {
+      "file": "train_019.bin",
+      "tokens": 10000446,
+      "bytes": 20000892,
+      "sha256": "fe10e772a0457be799e9a9ab35ad4276d4dcb640933aea2b2167f961f593c451"
+    },
+    {
+      "file": "train_020.bin",
+      "tokens": 10000168,
+      "bytes": 20000336,
+      "sha256": "68d8520c70a81773b72a0c95e10723113a58e4196cbaead2e5ff494cbc35c345"
+    },
+    {
+      "file": "train_021.bin",
+      "tokens": 10017488,
+      "bytes": 20034976,
+      "sha256": "018a492a1f30fc2bd5835d62d3712a3342d327bde8e6afe59e8a967cdf56ae1f"
+    },
+    {
+      "file": "train_022.bin",
+      "tokens": 10232649,
+      "bytes": 20465298,
+      "sha256": "8f67496fc1ede08eca143afd94e0f18a495fece5f9c9f50afcd121f4237b3324"
+    },
+    {
+      "file": "train_023.bin",
+      "tokens": 10013862,
+      "bytes": 20027724,
+      "sha256": "93ae9c255b51447d9f9560fc11d02dc896029855cf5b861c7d8fbde34e85458a"
+    },
+    {
+      "file": "train_024.bin",
+      "tokens": 10019416,
+      "bytes": 20038832,
+      "sha256": "28e4e40c1bad77c92f4bb1fb182a6a4e212a87c81d4c5dde95cc6c17f118b84c"
+    },
+    {
+      "file": "train_025.bin",
+      "tokens": 4793946,
+      "bytes": 9587892,
+      "sha256": "5f465d8b45c658fdcca94b4892585aa6b192db89c5dd13cf3ab1648c93b68f9b"
+    }
+  ],
+  "attribution": "Hugging Face FineWeb2, ODC-BY 1.0"
+}

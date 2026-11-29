@@ -1,0 +1,13 @@
+{
+  "version": "v2",
+  "type": "byte_level_bpe",
+  "bos_id": 0,
+  "eos_id": 1,
+  "pad_id": -1,
+  "native_id_offset": 2,
+  "native_vocab_size": 8190,
+  "vocab_size": 8192,
+  "tokenizer_file": "byte_bpe_8k_v2.json",
+  "tokenizer_sha256": "247122a127cf492e202556d3401b895e3f1163ed7d1ff0bdb50fbc2e67b6da3f",
+  "fitted_on": "First 25,000 deduplicated FineWeb2 spa_Latn/train docs (revision af9c13333eb981300149d5ca60a8e9d659b276b9); zero private chat text."
+}

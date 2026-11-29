@@ -1,0 +1,125 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inside the reply Transformer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#ffffff;color:#33302e;font:16px/1.5 Inter,system-ui,sans-serif}main{max-width:1060px;margin:auto;padding:26px clamp(16px,4vw,48px) 60px;border-top:4px solid #990f3d}a{color:#990f3d;text-decoration:none}a:hover{text-decoration:underline}nav{display:flex;gap:20px;flex-wrap:wrap;font-size:.95rem}h1,h2{font:normal 2rem/1.15 Georgia,serif;color:#1a1817}h1{font-size:clamp(34px,5.5vw,56px);margin:28px 0 10px}h2{font-size:1.45rem;margin:4px 0 12px}header p{max-width:740px;color:#59534f}.switch{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0 16px}button{font:inherit;color:#33302e;background:#fff;border:1px solid #d4ccc7;padding:8px 14px;border-radius:7px;cursor:pointer}button[aria-pressed=true]{background:#990f3d;color:#fff;border-color:#990f3d}.spread{display:grid;grid-template-columns:1.05fr 1fr;gap:16px}.card{background:#fff;border:1px solid #e6e0dc;border-radius:12px;padding:clamp(14px,2vw,24px);margin-bottom:16px}.canvas{width:100%;height:auto;display:block}.caption{font-size:.9rem;color:#66605c}.matrix{display:grid;grid-template-columns:repeat(5,2rem);gap:4px;align-items:center;text-align:center;margin:12px 0}.cell{background:#f7dce4;color:#7a0b30;border-radius:4px;font-weight:600}.closed{background:#f4f2f0;color:#8a827d;font-weight:400}.active{outline:2px solid #990f3d}.bars{display:grid;gap:10px;margin:12px 0}.bar-track{background:#f4f1ef;border-radius:4px;height:12px;overflow:hidden}.bar{height:12px;background:#990f3d;border-radius:4px}.bar.muted{background:#c996a4}.row{display:flex;justify-content:space-between;gap:10px;font-size:.94rem;margin-bottom:4px}.chips{display:flex;gap:6px;flex-wrap:wrap}.chips button{padding:5px 12px}.sample{background:#faf8f6;border-left:3px solid #990f3d;border-radius:4px;padding:10px 12px;overflow-wrap:anywhere;font-size:.93rem}svg text{font-family:system-ui,sans-serif;fill:#33302e}.stat{color:#59534f;font-size:.92rem;font-weight:600}table{width:100%;border-collapse:collapse;font-size:.92rem;margin:10px 0}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #ece7e3}th{color:#66605c;font-weight:600}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.8rem;font-weight:600;background:#f7dce4;color:#990f3d}.steps-list{margin:10px 0 0;padding-left:20px}.steps-list li{margin-bottom:8px}@media(max-width:760px){.spread{display:block}}
+</style><main>
+<nav><a href="http://127.0.0.1:8765/">Local results</a><a href="http://127.0.0.1:8765/data">Spanish corpus</a><a href="status/2026-11-28-handover.md">Handover</a><a href="status/2026-11-28-step7-decision-gate.md">Step 7 gate</a><a href="Investigation.md">Investigation log</a></nav>
+<header>
+  <h1>Inside the reply Transformer</h1>
+  <p>A scratch decoder-only Spanish language model built to test whether personal WhatsApp post-training improves a writer’s voice and cuts edits. Follow one prediction from the bottom of the diagram to the top, inspect the measured M4 benchmarks (Steps 1–7), and see what comes next.</p>
+</header>
+
+<div class="switch" aria-label="Choose model">
+  <button id="runpod" aria-pressed="true">Step 8 target · 13.89M (BPE-8k v2)</button>
+  <button id="pilot" aria-pressed="false">Tested 11.5M Mac pilot (v1)</button>
+  <button id="matched" aria-pressed="false">Tested 3.7M / 5.3M Mac ablations</button>
+  <button id="byte" aria-pressed="false">Tested 133K byte prototype</button>
+</div>
+
+<div class="spread">
+  <section class="card">
+    <h2>The decoder</h2>
+    <p id="modelInfo" class="stat" aria-live="polite"></p>
+    <p id="modelScope" class="caption" aria-live="polite"></p>
+    <svg class="canvas" viewBox="0 0 400 630" role="img" aria-labelledby="title desc">
+      <title id="title">Decoder-only Transformer, read bottom to top</title>
+      <desc id="desc">Text becomes IDs and embeddings. Each repeated block has pre-normalized causal attention and feed-forward transformations, each with a residual addition. Final normalization and the shared output weights predict the next unit.</desc>
+      <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#990f3d"/></marker></defs>
+      <rect x="33" y="136" width="350" height="318" rx="17" fill="#faf8f6" stroke="#c996a4" stroke-dasharray="4 4"/>
+      <g fill="none" stroke="#990f3d" stroke-width="2" marker-end="url(#arrow)">
+        <path d="M200 587V553"/><path d="M200 511V477"/><path d="M200 477V429"/><path d="M200 381V359"/><path d="M200 315V300"/><path d="M200 270V249"/><path d="M200 205V185"/><path d="M200 155V125"/><path d="M200 87V59"/>
+        <path d="M200 467H52V285H182"/><path d="M200 262H52V170H182"/>
+      </g>
+      <g stroke="#d4ccc7">
+        <rect x="86" y="511" width="228" height="42" rx="8" fill="#f7e8ed"/>
+        <rect x="85" y="381" width="230" height="48" rx="8" fill="#f5f3f1"/>
+        <rect x="85" y="315" width="230" height="44" rx="8" fill="#fbe7ec"/>
+        <rect x="85" y="205" width="230" height="44" rx="8" fill="#f9efe9"/>
+        <rect x="72" y="87" width="256" height="38" rx="8" fill="#f7e8ed"/>
+        <rect x="86" y="16" width="228" height="43" rx="8" fill="#f2d5df"/>
+        <circle cx="200" cy="285" r="15" fill="white"/><circle cx="200" cy="170" r="15" fill="white"/>
+      </g>
+      <g text-anchor="middle" font-size="15">
+        <text x="200" y="43" id="output"></text>
+        <text x="200" y="111">Final norm · shared output weights</text>
+        <text x="200" y="176">+</text>
+        <text x="200" y="232">Normalize → feed-forward (GELU)</text>
+        <text x="200" y="291">+</text>
+        <text x="200" y="342">Causal multi-head attention</text>
+        <text x="200" y="409">Normalize the input</text>
+        <text x="200" y="538">Token + position embeddings</text>
+        <text x="200" y="605" id="input"></text>
+      </g>
+      <text x="260" y="158" font-size="13" id="repeat"></text>
+      <text x="60" y="269" font-size="12">skip</text>
+      <text x="60" y="373" font-size="12">skip</text>
+    </svg>
+    <p class="caption">Training uses bfloat16 forward passes with float32 master weights, AdamW, 5% linear warmup + cosine LR decay, gradient clipping (1.0), and resumable streaming checkpoints. Diagram inspired by <a href="https://arxiv.org/abs/1706.03762">Attention Is All You Need</a>.</p>
+  </section>
+
+  <div>
+    <section class="card">
+      <h2>What does attention see?</h2>
+      <p>Select a position in the four-unit example <b>hola</b>. The highlighted row shows which earlier positions that unit may read. The same causal mask applies to every <code>byte_bpe_8k_v2</code> subword token.</p>
+      <div id="positions" class="chips"></div>
+      <div class="matrix" id="matrix" aria-hidden="true"></div>
+      <p id="maskText" aria-live="polite"></p>
+      <p class="caption">✓ available · × hidden. During pre-training every next token is a target; during reply post-training only the writer’s reply and EOS contribute to loss.</p>
+    </section>
+
+    <section class="card">
+      <h2>Greedy vs. sampled decoding</h2>
+      <p>The last position scores all 8,192 vocabulary entries. Greedy decoding always picks the single highest-probability token, which causes small models to loop. Nucleus sampling (<code>T=0.8, top_p=0.9</code>) removes loops and reveals true fluency.</p>
+      <p class="sample"><b>Measured on M4 (Step 5 · BPE-8k @ 25M tokens)</b><br>
+      Prompt: <i>“Mañana por la tarde”</i><br>
+      <b>Greedy:</b> loops on <i>“el presidente de la República Dominicana…”</i><br>
+      <b>Sampled:</b> <i>“del día, los listas de Laguna de la ciudad de Latona, los primeros ahora estaban confinados en la Ciudad de 1972…”</i></p>
+      <p class="caption">Even with sampling, 25M-token Mac runs still drift semantically. Scaling to 13.89M params + 500M–1B tokens on RunPod (Step 8) tests whether scratch pretraining crosses the coherence threshold.</p>
+    </section>
+  </div>
+</div>
+
+<section class="card">
+  <h2>Why we switched to <code>byte_bpe_8k_v2</code> (Step 5)</h2>
+  <p>At <b>matched compute (6,104 updates / 25M tokens)</b>, byte-level BPE decisively beat the earlier whole-word + byte fallback tokenizer on both FineWeb2 web text and private WhatsApp context fit (8,872 prompted replies across 74 writer chats, counts only). Longer bars below mean more real WhatsApp replies fit inside the 256-token window (with a 24-token intent margin).</p>
+  <div id="bars" class="bars"></div>
+  <table>
+    <thead><tr><th>Tokenizer</th><th class="num">Vocab</th><th class="num">Web dev bpb ↓</th><th class="num">Web B/tok</th><th class="num">Chat B/tok</th><th class="num">Chat ≤256 (+intent)</th></tr></thead>
+    <tbody>
+      <tr><td><code>whole_word_bytes_v1</code> (superseded)</td><td class="num">2,048</td><td class="num">1.8246</td><td class="num">1.426</td><td class="num">1.303</td><td class="num">40.4%</td></tr>
+      <tr><td><code>byte_bpe_2k</code> (public)</td><td class="num">2,048</td><td class="num">1.7588</td><td class="num">2.937</td><td class="num">2.065</td><td class="num">55.5%</td></tr>
+      <tr><td><b><code>byte_bpe_8k_v2</code> (frozen)</b></td><td class="num"><b>8,192</b></td><td class="num"><b>1.7273</b></td><td class="num"><b>3.820</b></td><td class="num"><b>2.409</b></td><td class="num"><b>60.1%</b></td></tr>
+    </tbody>
+  </table>
+  <p class="caption">Adding private chat text to BPE fitting only moved 256-token fit from 60.1% to 62.4%, so <code>byte_bpe_8k_v2</code> stays fitted strictly on public FineWeb2 Spanish text (zero personal text in the tracked vocabulary). Mixing 9.4% OpenAssistant Spanish (Step 6) further lowered dev loss across all three domains: Web <b>1.7225</b>, OASST1 chat <b>1.5801</b> (-9.80%), and private WhatsApp dev <b>2.7079</b> (-4.80%).</p>
+</section>
+
+<section class="card">
+  <h2>Where we are now &amp; next steps <span class="badge">Steps 1–7 Done</span></h2>
+  <p>The local Mac M4 groundwork is complete: private WhatsApp inventory confirmed <b>50 blind test episodes are feasible</b> (326 usable test episodes at 12h gap; 138 even on 1:1 chats at 48h), the MLX loop is upgraded and resume-verified, 255.1M tokens are sharded on disk, scaling curves chose the 6-layer width-384 architecture, <code>byte_bpe_8k_v2</code> is frozen, and the 90.6/9.4 FineWeb2 + OASST1 Spanish mix improved every dev set.</p>
+  <ol class="steps-list">
+    <li><b>Step 8 · RunPod scratch pretraining (≤ USD 40 cap):</b> Benchmark one GPU, then train the combined <b>13.89M</b> decoder (<code>6L · d384 · 6H · ctx 256</code>) with <code>byte_bpe_8k_v2</code> on the <b>90.6% FineWeb2 + 9.4% OASST1 Spanish</b> mix for <b>500M–1B tokens</b> using persistent resumable checkpoints.</li>
+    <li><b>Hard Decision Gate (2026-12-05):</b> Evaluate the frozen Step 8 checkpoint. <b>Pass</b> requires Web dev &lt; 1.35 bpb, OASST1 chat dev &lt; 1.30 bpb, WhatsApp dev &lt; 2.35 bpb, and ≥ 3/4 coherent sampled Spanish completions. <b>If it fails</b>, freeze scratch results and immediately switch Step 9 to the <b>Qwen2.5-1.5B LoRA</b> fallback track.</li>
+    <li><b>Step 9 · Post-training &amp; blind writer evaluation:</b> Run teacher-only vs. personal-only supervision at matched reply-token budgets on consented, redacted WhatsApp episodes, then score 50 blinded held-out test episodes for voice wins/ties/losses, intent preservation, and send-as-is rate.</li>
+    <li><b>Deferred until after Step 9:</b> Web serving (Vercel/Modal), multi-GPU DDP, and the Colab rehearsal.</li>
+  </ol>
+</section>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const models={
+  runpod:{input:'Spanish text → byte_bpe_8k_v2 IDs',output:'8,192 next-token scores',repeat:'Repeat 6×',info:'13,891,584 parameters · width 384 · 6 heads · feed-forward 1,536 · 256 token positions',scope:'Chosen Step 8 RunPod target: combines the Step 4 6L·d384 architecture, Step 5 byte_bpe_8k_v2 tokenizer, and Step 6 90.6% FineWeb2 + 9.4% OASST1 Spanish mix (≤ USD 40 cap, hard gate 2026-12-05).'},
+  pilot:{input:'Spanish text → whole_word_bytes_v1 IDs',output:'2,048 next-token scores',repeat:'Repeat 6×',info:'11,532,288 parameters · width 384 · 6 heads · feed-forward 1,536 · 256 token positions',scope:'Completed Step 4 Mac M4 run (25M tokens, 863.3 s, 28,962 tok/s): 1.7764 dev bits/byte, beating 3.7M by -0.0482 bpb at the same token budget.'},
+  matched:{input:'Spanish text → v1 (2k) or v2 (8k) IDs',output:'2,048 or 8,192 next-token scores',repeat:'Repeat 4×',info:'3,716,608 params (2k) or 5,289,472 params (8k) · width 256 · 8 heads · ff 1,024 · 128 positions',scope:'Fast Mac M4 proxy (~5–7 min per 25M tokens). Reached 1.6029 web bpb at 250M tokens (v1) and 1.7225 web / 1.5801 OASST1 / 2.7079 WA bpb at 25M tokens (v2 + 9.4% OASST1).'},
+  byte:{input:'“Sí” → bytes 83, 195, 173',output:'257 next-byte / end scores',repeat:'Repeat 2×',info:'132,928 parameters · width 64 · 4 heads · feed-forward width 256 · 256 byte positions',scope:'Original fictional byte-level pre-training and reply-training smoke prototype.'}
+};
+function model(id){const m=models[id];for(const key of Object.keys(models))el(key).setAttribute('aria-pressed',key===id);for(const key of ['input','output','repeat'])el(key).textContent=m[key];el('modelInfo').textContent=m.info;el('modelScope').textContent=m.scope}
+for(const key of Object.keys(models))el(key).onclick=()=>model(key);model('runpod');
+const letters=[...'hola'];
+function mask(n){el('matrix').replaceChildren();let nodes=['',...letters];for(let i=0;i<4;i++){nodes.push(letters[i]);for(let j=0;j<4;j++){let tag=document.createElement('span');tag.className='cell '+(j>i?'closed ':'')+(i===n?'active':'');tag.textContent=j<=i?'✓':'×';nodes.push(tag)}}for(let node of nodes){let box=document.createElement('span');if(typeof node==='string')box.textContent=node;else box=node;el('matrix').append(box)}Array.from(el('positions').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===n));el('maskText').textContent='At “'+letters[n]+'” the model can read “'+letters.slice(0,n+1).join('')+'” to predict what follows.'}
+letters.forEach((c,i)=>{let b=document.createElement('button');b.textContent=c;b.onclick=()=>mask(i);el('positions').append(b)});mask(1);
+for(let [name,pct,muted] of [['whole_word_bytes_v1 (2k · superseded)',40.4,true],['byte_bpe_2k (public)',55.5,true],['byte_bpe_8k_v2 (public · frozen)',60.1,false],['byte_bpe_8k + chat (private local diagnostic)',62.4,true]]){
+  let row=document.createElement('div');
+  row.innerHTML='<div class="row"><span>'+name+'</span><b>'+pct.toFixed(1)+'% fit ≤256 tokens</b></div><div class="bar-track"><div class="bar'+(muted?' muted':'')+'" style="width:'+pct+'%"></div></div>';
+  el('bars').append(row);
+}
+</script></html>

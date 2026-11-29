@@ -1,0 +1,31 @@
+{
+  "corpus": "data/raw/fineweb2-es-local/documents.jsonl",
+  "tokenizer_path": "configs/tokenizers/whole_word_bytes_v1.json",
+  "seed": 42,
+  "max_documents": 10000,
+  "train_group_fraction": 0.9,
+  "vocab_size": 2048,
+  "context": 128,
+  "width": 256,
+  "heads": 8,
+  "layers": 4,
+  "ff_width": 1024,
+  "batch_size": 32,
+  "epochs": 1,
+  "learning_rate": 0.0003,
+  "min_learning_rate": 0.00003,
+  "warmup_fraction": 0.05,
+  "grad_clip_norm": 1.0,
+  "weight_decay": 0.01,
+  "eval_every": 1000,
+  "checkpoint_every": 1000,
+  "sample_tokens": 64,
+  "sample_temperature": 0.8,
+  "sample_top_p": 0.9,
+  "prompts": [
+    "Mañana por la tarde",
+    "En la ciudad de",
+    "Hola, ¿cómo estás?",
+    "No sé si mañana"
+  ]
+}

@@ -1,0 +1,6 @@
+corpus = "data/raw/fineweb2-es-inspection/documents.jsonl"
+manifest = "outputs/reports/spanish-byte-h9p585ny/results.json"
+split_seed = 42
+train_fraction = 0.8
+bpe_vocabulary_targets = [2048, 8192]
+bpe_min_pair_frequency = 2

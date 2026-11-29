@@ -1,0 +1,18 @@
+{
+  "corpus": "data/raw/fineweb2-es-local/documents.jsonl",
+  "seed": 42,
+  "max_documents": 10000,
+  "train_group_fraction": 0.9,
+  "vocab_size": 2048,
+  "context": 128,
+  "width": 256,
+  "heads": 8,
+  "layers": 4,
+  "ff_width": 1024,
+  "batch_size": 32,
+  "epochs": 1,
+  "learning_rate": 0.0003,
+  "weight_decay": 0.01,
+  "sample_tokens": 64,
+  "prompts": ["Mañana por la tarde", "En la ciudad de", "Hola, ¿cómo estás?", "No sé si mañana"]
+}

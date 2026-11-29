@@ -1,12 +1,52 @@
+# Python environments & caches
 .venv/
+venv/
 __pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# OS & editor files
 .DS_Store
-.env*
-data/
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Secrets & environment files
+.env
+.env.*
+!.env.example
+
+# Local corpora, shards, outputs, and experiment runs (anchored so configs/data/ stays tracked)
+/data/
+/outputs/
+/runs/
+mlruns/
+
+# Private WhatsApp exports & private reports (never commit)
 private/
-runs/
-*.pt
-*.safetensors
-*.zip
 _chat.txt
 WhatsApp Chat*
+
+# Large binaries, checkpoints, databases, and archives
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.npz
+*.npy
+*.bin
+*.parquet
+*.db
+*.sqlite
+*.sqlite3
+*.zip
+*.tar
+*.tar.gz
+

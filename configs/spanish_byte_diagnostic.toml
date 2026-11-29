@@ -1,0 +1,9 @@
+# Reproduces the four-pass, 100-document diagnostic.
+# The checkpoint shape is fixed by src/reply_transformer/models.py.
+corpus = "data/raw/fineweb2-es-inspection/documents.jsonl"
+seed = 42
+training_group_fraction = 0.8
+epochs = 4
+learning_rate = 0.0003
+generation_bytes = 64
+prompts = ["Mañana por la tarde", "En la ciudad de"]

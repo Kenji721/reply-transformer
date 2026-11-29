@@ -1,0 +1,36 @@
+{
+  "created_at": "2026-11-28T22:20:53",
+  "dataset": "OpenAssistant/oasst1",
+  "revision": "fdf72ae0827c1cda404aff25b6603abec9e3399b",
+  "license": "Apache-2.0",
+  "language": "es",
+  "split_rule": "80/10/10 by message_tree_id, seed 42",
+  "tokenizer_path": "configs/tokenizers/byte_bpe_8k_v2.json",
+  "tokenizer_sha256": "247122a127cf492e202556d3401b895e3f1163ed7d1ff0bdb50fbc2e67b6da3f",
+  "dtype": "uint16",
+  "counts": {
+    "source_total_rows": 88838,
+    "source_es_nondeleted_messages": 23710,
+    "total_trees": 3915,
+    "train_trees": 3132,
+    "dev_trees": 391,
+    "test_trees": 392,
+    "train_threads": 11138,
+    "dev_threads": 1370,
+    "test_threads": 1402,
+    "train_utf8_bytes": 13877226,
+    "train_text_tokens": 3787430,
+    "train_total_tokens": 3809706,
+    "dev_utf8_bytes": 1664800,
+    "dev_text_tokens": 444332
+  },
+  "dev_conversations_sha256": "19a27e73e61d8415c4be616a8b3437d961608d1c1c97af739278d806ecdf2230",
+  "shards": [
+    {
+      "file": "train_000.bin",
+      "tokens": 3809706,
+      "bytes": 7619412,
+      "sha256": "72b094910729258a2e2660c3aa4341ef92d69c4351b1673b770e5af5cfb0ea0d"
+    }
+  ]
+}

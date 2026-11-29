@@ -1,0 +1,24 @@
+{
+  "dataset": "HuggingFaceFW/fineweb-2",
+  "revision": "af9c13333eb981300149d5ca60a8e9d659b276b9",
+  "config": "default",
+  "partition": "spa_Latn/train",
+  "sampling": {
+    "seed": 42,
+    "shards_sorted_and_selected_from_existing_manifest": [
+      "data/spa_Latn/train/000_00028.parquet",
+      "data/spa_Latn/train/000_00006.parquet",
+      "data/spa_Latn/train/002_00004.parquet",
+      "data/spa_Latn/train/001_00029.parquet"
+    ],
+    "row_groups_per_shard": [0, 1],
+    "rows_per_row_group": 1000,
+    "read_method": "HTTP HEAD plus HTTP Range reads through pyarrow ParquetFile; only text and id columns materialized"
+  },
+  "documents": 8000,
+  "unique_ids": 8000,
+  "text_nonempty": 8000,
+  "documents_sha256": "eadef648308a55bf8d971a92214e1296f14bf7cf325d615608afb76cd5b40b60",
+  "attribution": "Hugging Face FineWeb2, ODC-BY 1.0",
+  "source_membership": "Each output record was read from the pinned shard and row-group selections above; source id and text columns were preserved verbatim."
+}
