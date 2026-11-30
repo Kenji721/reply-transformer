@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Training inspector · Reply Transformer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8f6f3;color:#292323;font:16px/1.55 system-ui,sans-serif}main{max-width:1050px;margin:auto;padding:28px clamp(16px,4vw,48px) 64px}nav{display:flex;gap:18px;flex-wrap:wrap;border-bottom:1px solid #cbbfba;padding-bottom:14px}a{color:#922842}h1,h2{font-family:Georgia,serif;font-weight:500;line-height:1.15}h1{font-size:clamp(36px,5vw,54px);margin-bottom:12px}h2{font-size:1.55rem;margin:0 0 14px}section{margin-top:24px;padding:22px;background:white;border:1px solid #ddd4ce;border-radius:8px}form{display:flex;align-items:center;gap:10px;flex-wrap:wrap}select,button{padding:8px;font:inherit;max-width:100%}button{background:#87213d;color:white;border:0;border-radius:4px}.stats{display:flex;gap:clamp(18px,5vw,54px);flex-wrap:wrap}dt,small{color:#685c58}dd{font:600 1.6rem/1.4 system-ui;margin:0}progress{width:100%;accent-color:#992845}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:8px;border-bottom:1px solid #e4dfdb;white-space:nowrap}td:first-child,th:first-child{text-align:left}details{margin:10px 0}summary{cursor:pointer}blockquote{margin:6px 0 16px;border-left:3px solid #a84a5d;padding-left:12px;overflow-wrap:anywhere}.run{overflow-wrap:anywhere}</style></head><body><main>
+<nav><strong>Training inspector</strong><a href="/architecture">Project guide</a><a href="/data">Corpus browser</a><a href="/experiments">Configs &amp; early trials</a><a href="/fixtures">Fictional examples</a></nav>
+<h1>Training results</h1><form action="/" method="get"><label for="run">Inspect a run</label><select id="run" name="run">$options</select><button>Load results</button></form>
+<section><h2 class="run">$name</h2><p>$status · viewed $asof</p><div class="stats">$stats</div>$progress<p>$cadence</p><a href="$refresh">Refresh readings</a> &nbsp; <label><input type="checkbox" id="auto"> Refresh every 30 seconds</label></section>
+$compute
+$training
+<section><h2>Development evaluations</h2><p>Bits per UTF-8 byte measure how well the model predicts held-out Spanish text. Lower values are better. Each row belongs to a saved evaluation.</p><div class="scroll"><table><thead><tr><th>Update</th><th>Targets</th><th>Web bpb</th><th>Chat bpb</th><th>Selection score</th></tr></thead><tbody>$curve</tbody></table></div></section>
+<section><h2>Public prompt completions · evaluation $evaluation_step</h2>$samples</section></main><script>
+const auto = document.getElementById('auto');
+auto.checked = sessionStorage.getItem('inspect-auto') !== '0';
+auto.onchange = () => sessionStorage.setItem('inspect-auto', auto.checked ? '1' : '0');
+setInterval(() => { if (auto.checked && !document.hidden && !document.querySelector('details[open]') && document.activeElement.tagName !== 'SELECT') location.reload(); }, 30000);
+</script></body></html>

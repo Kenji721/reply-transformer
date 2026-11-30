@@ -245,3 +245,12 @@ Reviewed fixed-prompt sampled completions (`T=0.8, top_p=0.9`) and all three dev
 - **Decision:** **Conditional GO for Step 8 (RunPod scratch pretraining)** with a **hard fallback gate date of 2026-12-05**.
 - **Rationale:** Current Mac checkpoints (`sweep-3_7m-250m` at 1.6029 web bpb; `step6-mix-10pct-oasst-25m` at 1.7225 web / 1.5801 OASST1 / 2.7079 WA bpb) still show semantic drift on short Spanish prompts, but we have not yet combined the four validated wins (13.89M `6L·d384·ctx256` + `byte_bpe_8k_v2` + 90/10 FineWeb2/OASST1 mix + 500M–1B tokens). One RunPod run capped at **≤ USD 40** tests the combined scratch recipe while preserving ≥ USD 160 of the budget.
 - **Hard pass criteria on 2026-12-05:** Web dev **< 1.35 bpb**, OASST1 chat dev **< 1.30 bpb**, WhatsApp dev **< 2.35 bpb**, and **≥3/4** coherent, grammatical sampled prompt completions. If not met, freeze scratch results and immediately switch Step 9 to **`Qwen2.5-1.5B` LoRA**.
+
+## 2026-11-29 · Overnight scratch result
+
+The 450M-token M4 run reached 1.2879 web, 1.0206 public chat and 2.2496 private chat dev bits/byte. The reviewer scored 0/4 fixed samples coherent. Preserve the scratch checkpoint and use the pretrained fallback for the personal-reply comparison. [Final evidence and next step](status/2026-11-29-handover.md)
+
+
+## 2026-11-29 · Expanded-corpus depth comparison
+
+At 100,007,936 matched targets, the 16-layer model reached 1.4138 web, 1.1696 public chat and 2.3196 private dev bits/byte. The 10-layer reference reached 1.4295, 1.1893 and 2.3379. Both passed the two chat thresholds. The wider 54.76M arm and blinded coherence review remain pending. Scratch training continues as the primary experiment. The proposed 233M decoder would test a larger change in depth, width and public-data exposure. [Experiment record and proposed scale-up](experiments.html#scale)

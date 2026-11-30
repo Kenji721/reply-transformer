@@ -1,0 +1,79 @@
+{
+  "created_at": "2026-11-29T00:22:09",
+  "dataset": "HuggingFaceFW/fineweb-2",
+  "source_docs_gz": "data/shards/fineweb2-es-250m-v1/train_docs.jsonl.gz",
+  "license": "ODC-BY-1.0",
+  "language": "es",
+  "tokenizer_path": "configs/tokenizers/byte_bpe_8k_v2.json",
+  "tokenizer_sha256": "247122a127cf492e202556d3401b895e3f1163ed7d1ff0bdb50fbc2e67b6da3f",
+  "dtype": "uint16",
+  "counts": {
+    "train_docs": 98200,
+    "train_utf8_bytes": 364743701,
+    "train_text_tokens": 94314743,
+    "train_total_tokens": 94511143
+  },
+  "bytes_per_text_token": 3.8673,
+  "shards": [
+    {
+      "file": "train_000.bin",
+      "tokens": 10000394,
+      "bytes": 20000788,
+      "sha256": "ad31f8add2e3e338a0503e15e2a529341d3de4c6292af65d55805aba3143b86c"
+    },
+    {
+      "file": "train_001.bin",
+      "tokens": 10000059,
+      "bytes": 20000118,
+      "sha256": "f00de9538685d7014033a1f12ba0608a5566003767e196190959a130c34c0f91"
+    },
+    {
+      "file": "train_002.bin",
+      "tokens": 10002481,
+      "bytes": 20004962,
+      "sha256": "0702ad415e6b0fb899e44f366af4e1e99f05c6273811bbfe37448286be407c86"
+    },
+    {
+      "file": "train_003.bin",
+      "tokens": 10000066,
+      "bytes": 20000132,
+      "sha256": "85c5115df578d854103e294577a06a7a03767352c7c4ce92fc0b02dc897bb1d1"
+    },
+    {
+      "file": "train_004.bin",
+      "tokens": 10000683,
+      "bytes": 20001366,
+      "sha256": "acb10819501fc40ccd0adebc15265dcd1e8638a2450ace98e2753b555b5456b2"
+    },
+    {
+      "file": "train_005.bin",
+      "tokens": 10001816,
+      "bytes": 20003632,
+      "sha256": "c8dd28c70882325013d4b09ac2b45e01b832539c0fb6739bf4767e3c46afe7d2"
+    },
+    {
+      "file": "train_006.bin",
+      "tokens": 10000763,
+      "bytes": 20001526,
+      "sha256": "d9ea6dce3f22db22cf534a0144665b9799bca7d268d803dd33cf167c6a249957"
+    },
+    {
+      "file": "train_007.bin",
+      "tokens": 10000078,
+      "bytes": 20000156,
+      "sha256": "7829d046b065aca545177b28fedec3e24e00f8ef39880c0cdd5ba6d6757ef72f"
+    },
+    {
+      "file": "train_008.bin",
+      "tokens": 10001319,
+      "bytes": 20002638,
+      "sha256": "379c600ee8c811a33879b41cf60e17068c06deb2f166a7c623a3f6e3bd23f928"
+    },
+    {
+      "file": "train_009.bin",
+      "tokens": 4503484,
+      "bytes": 9006968,
+      "sha256": "e4ef13b2c03f5c2f5d79c67e0c27290bc69345e0569ed2b2c4ed8f61c69e6712"
+    }
+  ]
+}

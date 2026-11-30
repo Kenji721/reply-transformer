@@ -1,15 +1,43 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inside the reply Transformer</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reply Transformer · Experiment and architecture guide</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#ffffff;color:#33302e;font:16px/1.5 Inter,system-ui,sans-serif}main{max-width:1060px;margin:auto;padding:26px clamp(16px,4vw,48px) 60px;border-top:4px solid #990f3d}a{color:#990f3d;text-decoration:none}a:hover{text-decoration:underline}nav{display:flex;gap:20px;flex-wrap:wrap;font-size:.95rem}h1,h2{font:normal 2rem/1.15 Georgia,serif;color:#1a1817}h1{font-size:clamp(34px,5.5vw,56px);margin:28px 0 10px}h2{font-size:1.45rem;margin:4px 0 12px}header p{max-width:740px;color:#59534f}.switch{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0 16px}button{font:inherit;color:#33302e;background:#fff;border:1px solid #d4ccc7;padding:8px 14px;border-radius:7px;cursor:pointer}button[aria-pressed=true]{background:#990f3d;color:#fff;border-color:#990f3d}.spread{display:grid;grid-template-columns:1.05fr 1fr;gap:16px}.card{background:#fff;border:1px solid #e6e0dc;border-radius:12px;padding:clamp(14px,2vw,24px);margin-bottom:16px}.canvas{width:100%;height:auto;display:block}.caption{font-size:.9rem;color:#66605c}.matrix{display:grid;grid-template-columns:repeat(5,2rem);gap:4px;align-items:center;text-align:center;margin:12px 0}.cell{background:#f7dce4;color:#7a0b30;border-radius:4px;font-weight:600}.closed{background:#f4f2f0;color:#8a827d;font-weight:400}.active{outline:2px solid #990f3d}.bars{display:grid;gap:10px;margin:12px 0}.bar-track{background:#f4f1ef;border-radius:4px;height:12px;overflow:hidden}.bar{height:12px;background:#990f3d;border-radius:4px}.bar.muted{background:#c996a4}.row{display:flex;justify-content:space-between;gap:10px;font-size:.94rem;margin-bottom:4px}.chips{display:flex;gap:6px;flex-wrap:wrap}.chips button{padding:5px 12px}.sample{background:#faf8f6;border-left:3px solid #990f3d;border-radius:4px;padding:10px 12px;overflow-wrap:anywhere;font-size:.93rem}svg text{font-family:system-ui,sans-serif;fill:#33302e}.stat{color:#59534f;font-size:.92rem;font-weight:600}table{width:100%;border-collapse:collapse;font-size:.92rem;margin:10px 0}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #ece7e3}th{color:#66605c;font-weight:600}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.8rem;font-weight:600;background:#f7dce4;color:#990f3d}.steps-list{margin:10px 0 0;padding-left:20px}.steps-list li{margin-bottom:8px}@media(max-width:760px){.spread{display:block}}
-</style><main>
-<nav><a href="http://127.0.0.1:8765/">Local results</a><a href="http://127.0.0.1:8765/data">Spanish corpus</a><a href="status/2026-11-28-handover.md">Handover</a><a href="status/2026-11-28-step7-decision-gate.md">Step 7 gate</a><a href="Investigation.md">Investigation log</a></nav>
-<header>
-  <h1>Inside the reply Transformer</h1>
-  <p>A scratch decoder-only Spanish language model built to test whether personal WhatsApp post-training improves a writer’s voice and cuts edits. Follow one prediction from the bottom of the diagram to the top, inspect the measured M4 benchmarks (Steps 1–7), and see what comes next.</p>
-</header>
-
+section[id],h2[id]{scroll-margin-top:18px}#history li{margin-bottom:14px}#history li,#current p,#next li{max-width:84ch}.card{overflow-x:auto}a:focus-visible,button:focus-visible{outline:3px solid #990f3d;outline-offset:3px}</style><main>
+<nav aria-label="Guide contents"><a href="experiments.html">Experiment record</a><a href="experiments.html#scale">233M proposal</a><a href="#architecture">Architectures</a><a href="#tokenizer">Tokenizer</a><a href="#next">Next steps</a><a href="http://127.0.0.1:8765/">Open training inspector ↗</a></nav>
+<header><h1>How we’re training a Spanish reply model</h1>
+<p>Given a conversation and an intent, can a model draft the message its writer would actually send? First we train a decoder from random weights on public Spanish. Then we compare two sources of reply supervision on the same base model.</p></header>
+<section class="card" id="current"><h2>Does a deeper decoder produce more coherent Spanish?</h2>
+<p>Three models start from random weights and see the same ordered Spanish batches for 12,208 updates (100,007,936 predictions each). Comparing the reference with the depth run tests six extra attention and feed-forward blocks. Comparing the two 16-layer models tests widening each block while keeping 64 features per attention head.</p>
+<table><thead><tr><th>Run</th><th>Layers</th><th>Width</th><th>Heads</th><th>FF width</th><th>Parameters</th></tr></thead><tbody>
+<tr><td><a href="http://127.0.0.1:8765/?run=scratch-depth-100m">Depth</a></td><td>16</td><td>384</td><td>6</td><td>1,536</td><td>31,636,224</td></tr>
+<tr><td><a href="http://127.0.0.1:8765/?run=scratch-reference-100m">Reference</a></td><td>10</td><td>384</td><td>6</td><td>1,536</td><td>20,989,440</td></tr>
+<tr><td><a href="http://127.0.0.1:8765/?run=scratch-width-100m">Width</a></td><td>16</td><td>512</td><td>8</td><td>2,048</td><td>54,764,544</td></tr></tbody></table>
+<p><b>Data.</b> FineWeb2 Spanish grew from 94,511,143 to 600,023,792 stored tokens across 720,912 documents. The four public sources now provide 1,120,827,819 stored tokens. Each update draws 19 web, 11 Wikipedia, one OASST1 and one OASST2 sequence, each 256 tokens long. The frozen 8,192-token vocabulary and fixed development splits carry forward.</p>
+<p><b>Training.</b> Each model uses AdamW, BF16 forward weights, FP32 master weights, a 5% warmup and cosine decay from 0.0003 to 0.00003. Gradients are clipped at norm 1. The depth pilot resumed from update 600 to 700 with the expected optimizer step and all four data cursors. Peak process footprint in the resumed trial was 4.77 GiB with a 512 MiB free-cache limit.</p>
+<p><b>What to watch.</b> The inspector reports training loss every 500 updates and evaluates held-out web and chat text every 2,500 updates. Compare checkpoints at equal token counts. Inspect the sampled continuations for topic drift, repetition and changes in meaning. <a href="status/2026-11-29-local-scratch-plan.md">Full experiment protocol</a></p></section>
+<section class="card"><h2>The completed overnight baseline</h2>
+<p><strong>Completed 29 November 2026.</strong> The 10-layer model trained on 450,002,944 tokens in 7 h 38 min. The selected checkpoint at update 54,932 scored 1.2879 web, 1.0206 public chat and 2.2496 private chat bits/byte. All three passed. The reviewer scored 0/4 fixed continuations coherent, below the required 3/4. <a href="http://127.0.0.1:8765/?run=overnight-10l-21m-450m">Inspect the final samples.</a></p>
+<p>Each batch holds 32 sequences of 256 tokens. Of those rows, 19 come from FineWeb2, 11 from Spanish Wikipedia, one from OASST1 and one from OASST2. Web and encyclopedia text provide breadth. The two smaller dialogue sources introduce conversational turns. One row per chat source limits how often the same threads repeat.</p>
+<p>We chose 10 layers after measuring how much training fits in eight hours. In short tests, doubling batch size from 32 to 64 increased MLX allocation from 3.09 to 5.19 GiB for a 1.1% throughput gain. Batch 32 leaves room for macOS and evaluation. Memory-mapped shards supply one batch at a time.</p>
+<p>Every 2,500 updates the trainer evaluates public web and chat text. Their equally weighted mean in bits per UTF-8 byte selects the best checkpoint. Recovery tests restored all 124 parameter tensors, AdamW state and four source cursors exactly. Subsequent GPU updates show small run-to-run variation, including in uninterrupted controls. <a href="status/2026-11-29-overnight-training-plan.md">Read the preflight and recovery measurements.</a></p></section>
+<details class="card"><summary><b>How we chose the overnight model size</b></summary>
+<p>On the same M4, short training tests at batch 32 measured 21,307 tokens/s for 17.44M parameters (8 layers, width 384), 17,846 for 20.99M (10 layers, width 384), 15,284 for 24.54M (12 layers, width 384) and 13,938 for 29.55M (8 layers, width 512). These timings guided the budget. The sustained test used the selected 20.99M configuration.</p>
+<p>Six attention heads divide the 384 features into groups of 64. The feed-forward layer expands each position to 1,536 features before projecting back to 384. One shared token matrix represents input tokens and scores possible outputs, saving a second 8,192 × 384 matrix.</p></details>
+<section id="history" class="card"><h2>How the experiments led here</h2>
+<ol class="steps-list">
+<li><b>Prototype and Spanish byte diagnostic.</b> Fictional messages exercised pretraining and reply-only loss. On 80 public training and 20 dev documents the byte decoder reached 2.390 nats/byte against a 2.427 bigram baseline. Generated Spanish remained fragmented.</li>
+<li><b>Tokenizer probes and early subword training.</b> We checked whether tokenizers reproduced accents, spacing and punctuation exactly. On a larger 7,200/800-document split the first subword model reached 4.005 nats/subword against a 4.678 bigram reference. For comparisons across tokenizers we then scored predictions per original UTF-8 byte.</li>
+<li><b>One-pass comparison.</b> The 3.72M decoder scored 1.951 bpb with whole words plus byte fallback and 2.046 with byte BPE. Covering the same text gave each tokenizer a different update count. That motivated the later fixed-budget comparison.</li>
+<li><b>Personal-data feasibility.</b> Grouping conversations into episodes using a 12-hour gap produced 2,172 usable episodes. Chronological splits left 326 test episodes, enough to reserve 50 for blinded evaluation. Private replies enter the project at post-training.</li>
+<li><b>Training loop and streaming.</b> Warmup, cosine decay and gradient clipping brought one-pass web loss from 1.9511 to 1.8914 bpb. Memory-mapped shards and saved data cursors enabled the larger scaling sweep.</li>
+<li><b>Width and token budget.</b> At 25M, 100M and 250M tokens the 3.72M model reached 1.8246, 1.6707 and 1.6029 web bpb. At the same 25M-token budget the 11.53M pilot reached 1.7764, supporting a wider decoder.</li>
+<li><b>Tokenizer and domain mix.</b> At 6,104 updates the 8K BPE model scored 1.7273 web bpb. Including 9.4% public Spanish dialogue lowered chat dev from 1.7517 to 1.5801 bpb and improved the web and private dev scores. This motivated the overnight four-source experiment.</li>
+</ol><p><a href="Investigation.md">Detailed investigation and historical evidence</a> · <a href="status/2026-11-28-handover.md">Steps 1–7 handover</a></p></section>
+<h2 id="architecture">Explore the architectures</h2><p>Choose a model and read the diagram from the input upward. Each block mixes information from earlier positions, then transforms each position separately. The two residual additions carry its existing representation forward.</p>
 <div class="switch" aria-label="Choose model">
-  <button id="runpod" aria-pressed="true">Step 8 target · 13.89M (BPE-8k v2)</button>
+  <button id="depth" aria-pressed="true">Depth · 31.64M</button>
+  <button id="widthArm" aria-pressed="false">Width · 54.76M</button>
+  <button id="overnight" aria-pressed="false">Overnight M4 · 20.99M</button>
+  <button id="runpod" aria-pressed="false">Earlier cloud proposal · 13.89M</button>
   <button id="pilot" aria-pressed="false">Tested 11.5M Mac pilot (v1)</button>
   <button id="matched" aria-pressed="false">Tested 3.7M / 5.3M Mac ablations</button>
   <button id="byte" aria-pressed="false">Tested 133K byte prototype</button>
@@ -68,19 +96,19 @@
 
     <section class="card">
       <h2>Greedy vs. sampled decoding</h2>
-      <p>The last position scores all 8,192 vocabulary entries. Greedy decoding always picks the single highest-probability token, which causes small models to loop. Nucleus sampling (<code>T=0.8, top_p=0.9</code>) removes loops and reveals true fluency.</p>
+      <p>The last position scores all 8,192 vocabulary entries. Greedy decoding always picks the single highest-probability token, which can lead to repetition. Nucleus sampling (<code>T=0.8, top_p=0.9</code>) draws from high-probability candidates so we can inspect variation and coherence.</p>
       <p class="sample"><b>Measured on M4 (Step 5 · BPE-8k @ 25M tokens)</b><br>
       Prompt: <i>“Mañana por la tarde”</i><br>
       <b>Greedy:</b> loops on <i>“el presidente de la República Dominicana…”</i><br>
       <b>Sampled:</b> <i>“del día, los listas de Laguna de la ciudad de Latona, los primeros ahora estaban confinados en la Ciudad de 1972…”</i></p>
-      <p class="caption">Even with sampling, 25M-token Mac runs still drift semantically. Scaling to 13.89M params + 500M–1B tokens on RunPod (Step 8) tests whether scratch pretraining crosses the coherence threshold.</p>
+      <p class="caption">Even with sampling, 25M-token Mac runs still drift semantically. The completed overnight run earned 0/4 on the fixed-prompt coherence review. The expanded-data comparison tests whether added depth helps.</p>
     </section>
   </div>
 </div>
 
 <section class="card">
-  <h2>Why we switched to <code>byte_bpe_8k_v2</code> (Step 5)</h2>
-  <p>At <b>matched compute (6,104 updates / 25M tokens)</b>, byte-level BPE decisively beat the earlier whole-word + byte fallback tokenizer on both FineWeb2 web text and private WhatsApp context fit (8,872 prompted replies across 74 writer chats, counts only). Longer bars below mean more real WhatsApp replies fit inside the 256-token window (with a 24-token intent margin).</p>
+  <h2 id="tokenizer">Why we switched to <code>byte_bpe_8k_v2</code> (Step 5)</h2>
+  <p>At <b>the same update and token budget (6,104 updates / 25M tokens)</b>, byte-level BPE decisively beat the earlier whole-word + byte fallback tokenizer on both FineWeb2 web text and private WhatsApp context fit (8,872 prompted replies across 74 writer chats, counts only). Longer bars below mean more real WhatsApp replies fit inside the 256-token window (with a 24-token intent margin).</p>
   <div id="bars" class="bars"></div>
   <table>
     <thead><tr><th>Tokenizer</th><th class="num">Vocab</th><th class="num">Web dev bpb ↓</th><th class="num">Web B/tok</th><th class="num">Chat B/tok</th><th class="num">Chat ≤256 (+intent)</th></tr></thead>
@@ -94,26 +122,28 @@
 </section>
 
 <section class="card">
-  <h2>Where we are now &amp; next steps <span class="badge">Steps 1–7 Done</span></h2>
-  <p>The local Mac M4 groundwork is complete: private WhatsApp inventory confirmed <b>50 blind test episodes are feasible</b> (326 usable test episodes at 12h gap; 138 even on 1:1 chats at 48h), the MLX loop is upgraded and resume-verified, 255.1M tokens are sharded on disk, scaling curves chose the 6-layer width-384 architecture, <code>byte_bpe_8k_v2</code> is frozen, and the 90.6/9.4 FineWeb2 + OASST1 Spanish mix improved every dev set.</p>
+  <h2 id="next">What happens after pretraining?</h2>
   <ol class="steps-list">
-    <li><b>Step 8 · RunPod scratch pretraining (≤ USD 40 cap):</b> Benchmark one GPU, then train the combined <b>13.89M</b> decoder (<code>6L · d384 · 6H · ctx 256</code>) with <code>byte_bpe_8k_v2</code> on the <b>90.6% FineWeb2 + 9.4% OASST1 Spanish</b> mix for <b>500M–1B tokens</b> using persistent resumable checkpoints.</li>
-    <li><b>Hard Decision Gate (2026-12-05):</b> Evaluate the frozen Step 8 checkpoint. <b>Pass</b> requires Web dev &lt; 1.35 bpb, OASST1 chat dev &lt; 1.30 bpb, WhatsApp dev &lt; 2.35 bpb, and ≥ 3/4 coherent sampled Spanish completions. <b>If it fails</b>, freeze scratch results and immediately switch Step 9 to the <b>Qwen2.5-1.5B LoRA</b> fallback track.</li>
-    <li><b>Step 9 · Post-training &amp; blind writer evaluation:</b> Run teacher-only vs. personal-only supervision at matched reply-token budgets on consented, redacted WhatsApp episodes, then score 50 blinded held-out test episodes for voice wins/ties/losses, intent preservation, and send-as-is rate.</li>
-    <li><b>Deferred until after Step 9:</b> Web serving (Vercel/Modal), multi-GPU DDP, and the Colab rehearsal.</li>
+    <li><b>Select the scratch architecture.</b> Blind and shuffle generations for 24 frozen prompts (12 dialogue, 12 prose). Rank by coherence, breaking ties with the mean web and chat development score.</li>
+    <li><b>Scale the selected model.</b> Target 1 billion predictions on the expanded corpus. Compare with the reference at the same budget and use the original-shard control at 450M to measure the data effect.</li>
+    <li><b>Check readiness for reply training.</b> Require web below 1.35, public chat below 1.30 and private development below 2.35 bits/byte, at least 3 of 4 coherent historical continuations, and an improved 24-prompt score over the historical checkpoint.</li>
+    <li><b>Test personal voice.</b> Compare teacher-only and consented personal-only supervision using matched reply-token budgets. Reserve 50 blinded test episodes for the final writer evaluation. Qwen2.5-1.5B LoRA is the final additional comparison.</li>
   </ol>
 </section>
 </main>
 <script>
 const el=id=>document.getElementById(id);
 const models={
-  runpod:{input:'Spanish text → byte_bpe_8k_v2 IDs',output:'8,192 next-token scores',repeat:'Repeat 6×',info:'13,891,584 parameters · width 384 · 6 heads · feed-forward 1,536 · 256 token positions',scope:'Chosen Step 8 RunPod target: combines the Step 4 6L·d384 architecture, Step 5 byte_bpe_8k_v2 tokenizer, and Step 6 90.6% FineWeb2 + 9.4% OASST1 Spanish mix (≤ USD 40 cap, hard gate 2026-12-05).'},
+  depth:{input:'Spanish text → BPE token IDs',output:'8,192 next-token scores',repeat:'Repeat 16×',info:'31,636,224 parameters · width 384 · 6 heads · feed-forward 1,536 · 256 token positions',scope:'Six more decoder blocks than the reference. Each block preserves the reference head count and feed-forward width.'},
+  widthArm:{input:'Spanish text → BPE token IDs',output:'8,192 next-token scores',repeat:'Repeat 16×',info:'54,764,544 parameters · width 512 · 8 heads · feed-forward 2,048 · 256 token positions',scope:'At fixed depth, widen the representation and feed-forward layers. Each attention head still has 64 features.'},
+  overnight:{input:'Spanish text → BPE token IDs',output:'8,192 next-token scores',repeat:'Repeat 10×',info:'20,989,440 parameters · width 384 · 6 heads · feed-forward 1,536 · 256 token positions',scope:'The model shares its input embeddings with the output head. Learned positions encode token order. Pre-normalization and residual paths support training the 10 stacked blocks.'},
+  runpod:{input:'Spanish text → byte_bpe_8k_v2 IDs',output:'8,192 next-token scores',repeat:'Repeat 6×',info:'13,891,584 parameters · width 384 · 6 heads · feed-forward 1,536 · 256 token positions',scope:'Earlier cloud proposal combining the Step 4 6L·d384 architecture, Step 5 byte_bpe_8k_v2 tokenizer, and Step 6 90.6% FineWeb2 + 9.4% OASST1 Spanish mix (≤ USD 40 cap, hard gate 2026-12-05).'},
   pilot:{input:'Spanish text → whole_word_bytes_v1 IDs',output:'2,048 next-token scores',repeat:'Repeat 6×',info:'11,532,288 parameters · width 384 · 6 heads · feed-forward 1,536 · 256 token positions',scope:'Completed Step 4 Mac M4 run (25M tokens, 863.3 s, 28,962 tok/s): 1.7764 dev bits/byte, beating 3.7M by -0.0482 bpb at the same token budget.'},
   matched:{input:'Spanish text → v1 (2k) or v2 (8k) IDs',output:'2,048 or 8,192 next-token scores',repeat:'Repeat 4×',info:'3,716,608 params (2k) or 5,289,472 params (8k) · width 256 · 8 heads · ff 1,024 · 128 positions',scope:'Fast Mac M4 proxy (~5–7 min per 25M tokens). Reached 1.6029 web bpb at 250M tokens (v1) and 1.7225 web / 1.5801 OASST1 / 2.7079 WA bpb at 25M tokens (v2 + 9.4% OASST1).'},
   byte:{input:'“Sí” → bytes 83, 195, 173',output:'257 next-byte / end scores',repeat:'Repeat 2×',info:'132,928 parameters · width 64 · 4 heads · feed-forward width 256 · 256 byte positions',scope:'Original fictional byte-level pre-training and reply-training smoke prototype.'}
 };
 function model(id){const m=models[id];for(const key of Object.keys(models))el(key).setAttribute('aria-pressed',key===id);for(const key of ['input','output','repeat'])el(key).textContent=m[key];el('modelInfo').textContent=m.info;el('modelScope').textContent=m.scope}
-for(const key of Object.keys(models))el(key).onclick=()=>model(key);model('runpod');
+for(const key of Object.keys(models))el(key).onclick=()=>model(key);model('depth');
 const letters=[...'hola'];
 function mask(n){el('matrix').replaceChildren();let nodes=['',...letters];for(let i=0;i<4;i++){nodes.push(letters[i]);for(let j=0;j<4;j++){let tag=document.createElement('span');tag.className='cell '+(j>i?'closed ':'')+(i===n?'active':'');tag.textContent=j<=i?'✓':'×';nodes.push(tag)}}for(let node of nodes){let box=document.createElement('span');if(typeof node==='string')box.textContent=node;else box=node;el('matrix').append(box)}Array.from(el('positions').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===n));el('maskText').textContent='At “'+letters[n]+'” the model can read “'+letters.slice(0,n+1).join('')+'” to predict what follows.'}
 letters.forEach((c,i)=>{let b=document.createElement('button');b.textContent=c;b.onclick=()=>mask(i);el('positions').append(b)});mask(1);

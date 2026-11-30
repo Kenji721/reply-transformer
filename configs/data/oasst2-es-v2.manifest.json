@@ -1,0 +1,28 @@
+{
+  "created_at": "2026-11-29T00:22:18",
+  "dataset": "OpenAssistant/oasst2",
+  "license": "Apache-2.0",
+  "language": "es",
+  "leakage_guard": "Excluded all oasst1 dev/test tree_ids and exact normalized thread duplicates",
+  "tokenizer_path": "configs/tokenizers/byte_bpe_8k_v2.json",
+  "tokenizer_sha256": "247122a127cf492e202556d3401b895e3f1163ed7d1ff0bdb50fbc2e67b6da3f",
+  "dtype": "uint16",
+  "counts": {
+    "train_docs": 13207,
+    "train_utf8_bytes": 18906720,
+    "train_text_tokens": 5154709,
+    "train_total_tokens": 5181123,
+    "source_es_nondeleted_messages": 27836,
+    "total_trees": 4255,
+    "dropped_oasst1_or_dup": 799
+  },
+  "bytes_per_text_token": 3.6679,
+  "shards": [
+    {
+      "file": "train_000.bin",
+      "tokens": 5181123,
+      "bytes": 10362246,
+      "sha256": "53d768cf7f233eb448a9e069e548530afd7c4b5e7dc7b553731347bb2706c38a"
+    }
+  ]
+}

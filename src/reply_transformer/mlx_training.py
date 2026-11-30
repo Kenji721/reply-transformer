@@ -168,6 +168,19 @@ def save_checkpoint(
 
 def load_checkpoint(ckpt_dir: Path) -> tuple[dict, dict, dict, np.ndarray | None]:
     """Restore weights, AdamW state, trainer_state, and optional epoch_order."""
+    while True:
+        generation = ckpt_dir.resolve(strict=True)
+        try:
+            state = _load_generation(generation)
+        except FileNotFoundError:
+            if ckpt_dir.resolve() == generation:
+                raise
+            continue
+        if ckpt_dir.resolve() == generation:
+            return state
+
+
+def _load_generation(ckpt_dir: Path) -> tuple[dict, dict, dict, np.ndarray | None]:
     with np.load(ckpt_dir / "weights.npz") as w_npz:
         weights = {k: mx.array(w_npz[k]) for k in w_npz.files}
 
@@ -205,6 +218,9 @@ def train_lm(
     resume_from: Path | None = None,
     max_steps: int | None = None,
     train_streamer=None,
+    checkpoint_writer=save_checkpoint,
+    deadline=None,
+    chat_dev=None,
 ) -> dict:
     """Upgraded MLX LM trainer with warmup+cosine LR, grad clipping, periodic eval,
     resumable checkpoints, greedy + nucleus-sampled generations, and optional
@@ -243,6 +259,8 @@ def train_lm(
         weights, state, tstate, epoch_order = load_checkpoint(resume_from)
         optimizer.state = state
         step = int(tstate["step"])
+        if max_steps is not None and max_steps < step:
+            raise ValueError("Requested stop step precedes saved checkpoint")
         epoch = int(tstate["epoch"])
         batch_index = int(tstate["batch_index"])
         targets = int(tstate["targets"])
@@ -251,7 +269,9 @@ def train_lm(
         curve = list(tstate.get("curve", []))
         rng.bit_generator.state = tstate["np_rng_state"]
         mx.random.seed(int(cfg["seed"]) + step)
-        if train_streamer is not None and "streamer_state" in tstate and epoch_order is not None:
+        if train_streamer is not None:
+            if "streamer_state" not in tstate or epoch_order is None:
+                raise ValueError("Checkpoint is missing the training data cursor")
             train_streamer.load_state_dict(tstate["streamer_state"], epoch_order)
     else:
         torch.manual_seed(int(cfg["seed"]))
@@ -314,7 +334,18 @@ def train_lm(
         ),
         curve=curve,
     )
+    if curve:
+        previous_best = min(curve, key=lambda point: point.get("selection_bpb", point["dev_bits_per_utf8_byte"]))
+        result.update(best_step=previous_best["step"], best_dev_bits_per_utf8_byte=previous_best["dev_bits_per_utf8_byte"])
+    profile = dict(batch_seconds=0.0, update_seconds=0.0, scalar_read_seconds=0.0,
+                   checkpoint_seconds=0.0, evaluation_seconds=0.0, updates=0)
+    result["invocation_profile"] = profile
     report["run"] = result
+
+    def persist(path, weights, state, trainer_state, order):
+        tick = time.perf_counter()
+        checkpoint_writer(path, weights, state, trainer_state, order)
+        profile["checkpoint_seconds"] += time.perf_counter() - tick
 
     def build_trainer_state() -> dict:
         st = dict(
@@ -361,7 +392,7 @@ def train_lm(
 
         entry = dict(
             step=cur_step,
-            epoch=epoch if batch_index > 0 or cur_step == 0 else epoch - 1,
+            epoch=epoch if train_streamer is not None or batch_index > 0 or cur_step == 0 else epoch - 1,
             targets=targets,
             lr=cur_lr,
             last_train_loss=last_train_loss,
@@ -377,17 +408,29 @@ def train_lm(
             greedy=greedy_samples,
             sampled=sampled_samples,
         )
+        score = dev_bpb
+        if chat_dev is not None:
+            chat_windows, chat_counts = chat_dev
+            chat_nll = 0.0
+            for i in range(0, len(chat_windows), batch_size):
+                text_ce, _ = eval_batch(weights, mx.array(chat_windows[i : i + batch_size]))
+                chat_nll += math.fsum(np.array(text_ce).tolist())
+            chat_bpb = chat_nll / (chat_counts["bytes"] * math.log(2))
+            score = (dev_bpb + chat_bpb) / 2
+            entry.update(chat_dev_bpb=chat_bpb, selection_bpb=score)
+        entry["evaluation_seconds"] = time.perf_counter() - tick
+        profile["evaluation_seconds"] += entry["evaluation_seconds"]
         curve.append(entry)
         result.update(
             train_seconds=train_seconds,
             elapsed_seconds=time.perf_counter() - started,
             mx_peak_memory_bytes=mx.get_peak_memory(),
         )
-        if best_dev_bpb is None or dev_bpb < best_dev_bpb:
-            best_dev_bpb = dev_bpb
-            result["best_dev_bits_per_utf8_byte"] = best_dev_bpb
+        if best_dev_bpb is None or score < best_dev_bpb:
+            best_dev_bpb = score
+            result["best_dev_bits_per_utf8_byte"] = dev_bpb
             result["best_step"] = cur_step
-            save_checkpoint(model_dir / "checkpoints" / "best", weights, state, build_trainer_state(), current_order())
+            persist(model_dir / "checkpoints" / "best", weights, state, build_trainer_state(), current_order())
         save_report()
         print(
             f"[step {cur_step}/{total_steps}] lr={cur_lr:.6f} dev_bpb={dev_bpb:.4f} "
@@ -396,14 +439,18 @@ def train_lm(
         )
         return entry
 
-    if step == 0:
+    if step == 0 and not curve and (deadline is None or time.monotonic() < deadline):
         evaluate(0, cosine_lr(0, total_steps, peak_lr, min_lr, warmup_steps))
 
     stop_step = min(total_steps, max_steps) if max_steps is not None else total_steps
     last_loss_val: float | None = None
     last_gnorm_val: float | None = None
 
-    while step < stop_step:
+    sample_time = time.monotonic()
+    sample_targets = targets
+    sample_step = step
+    while step < stop_step and (deadline is None or time.monotonic() < deadline):
+        batch_start = time.perf_counter()
         if train_streamer is not None:
             batch = train_streamer.next_batch()
             epoch = train_streamer.epoch
@@ -415,20 +462,36 @@ def train_lm(
             batch = train_windows[epoch_order[batch_index : batch_index + batch_size]]
             batch_index += batch_size
 
+        profile["batch_seconds"] += time.perf_counter() - batch_start
         lr_val = cosine_lr(step, total_steps, peak_lr, min_lr, warmup_steps)
         lr_arr = mx.array(lr_val, dtype=mx.float32)
 
         tick = time.perf_counter()
         weights, state, loss, gnorm = update(weights, state, mx.array(batch), lr_arr)
         mx.eval(weights, state, loss, gnorm)
-        train_seconds += time.perf_counter() - tick
+        elapsed_update = time.perf_counter() - tick
+        train_seconds += elapsed_update
+        profile["update_seconds"] += elapsed_update
+        scalar_start = time.perf_counter()
 
         last_loss_val = float(loss.item())
         last_gnorm_val = float(gnorm.item())
+        profile["scalar_read_seconds"] += time.perf_counter() - scalar_start
+        profile["updates"] += 1
         targets += int((batch[:, 1:] >= 0).sum())
         step += 1
 
-        if step % 500 == 0:
+        now = time.monotonic()
+        if profile["updates"] == 1 or now - sample_time >= 25 or step == stop_step:
+            duration = now - sample_time
+            print(f"  mlx step={step} targets={targets} active={mx.get_active_memory()} "
+                  f"cache={mx.get_cache_memory()} peak={mx.get_peak_memory()} "
+                  f"tokens_s={(targets - sample_targets) / duration:.1f} "
+                  f"ms_update={1000 * duration / (step - sample_step):.1f} ts={int(time.time())}",
+                  flush=True)
+            sample_time, sample_targets, sample_step = now, targets, step
+
+        if profile["updates"] == 1 or step % 500 == 0:
             print(
                 f"  progress step={step}/{total_steps} lr={lr_val:.6f} loss={last_loss_val:.4f} "
                 f"grad_norm={last_gnorm_val:.3f} targets={targets:,} train_s={train_seconds:.2f}",
@@ -439,18 +502,26 @@ def train_lm(
             evaluate(step, lr_val, last_loss_val, last_gnorm_val)
 
         if checkpoint_every > 0 and step % checkpoint_every == 0 and step < stop_step:
-            save_checkpoint(model_dir / "checkpoints" / "latest", weights, state, build_trainer_state(), current_order())
+            persist(model_dir / "checkpoints" / "latest", weights, state, build_trainer_state(), current_order())
 
     # Final eval + latest checkpoint
     final_lr = cosine_lr(max(0, step - 1), total_steps, peak_lr, min_lr, warmup_steps)
-    evaluate(step, final_lr, last_loss_val, last_gnorm_val)
-    save_checkpoint(model_dir / "checkpoints" / "latest", weights, state, build_trainer_state(), current_order())
+    time_expired = deadline is not None and time.monotonic() >= deadline
+    if not time_expired and (not curve or curve[-1]["step"] != step):
+        evaluate(step, final_lr, last_loss_val, last_gnorm_val)
+    result.update(step=step, targets=targets, train_seconds=train_seconds,
+                  deadline_reached=time_expired, mx_peak_memory_bytes=mx.get_peak_memory())
+    persist(model_dir / "checkpoints" / "latest", weights, state, build_trainer_state(), current_order())
 
     if step >= total_steps:
         net.load_state_dict({k: torch.from_numpy(np.array(v)) for k, v in weights.items()})
         torch.save(net.state_dict(), model_dir / "final.pt")
         result["complete"] = True
-        save_report()
+    result["elapsed_seconds"] = time.perf_counter() - started
+    result["deadline_reached"] = deadline is not None and time.monotonic() >= deadline
+    result["stop_reason"] = ("target_reached" if step >= total_steps else
+                             "wall_budget" if result["deadline_reached"] else "step_limit")
+    save_report()
 
     mx.clear_cache()
     return result

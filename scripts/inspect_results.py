@@ -1,11 +1,16 @@
 """Inspect public Spanish documents, fictional fixtures and local training runs."""
 import ast
+from datetime import datetime
+import fcntl
+import re
+import subprocess
+from string import Template
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from itertools import islice
 import json
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -27,6 +32,138 @@ def render_report(folder):
     {''.join(predictions)}</table>
     <p>Final training loss &nbsp; Base <b>{metrics['base_last_training_loss']:.3f}</b>
     &nbsp; Reply <b>{metrics['reply_last_training_loss']:.3f}</b></p></details>"""
+
+
+def lock_held(lock):
+    if lock.is_file():
+        with lock.open("rb") as handle:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True
+    return False
+
+
+def gpu_usage():
+    try:
+        output = subprocess.check_output(
+            ["/usr/sbin/ioreg", "-r", "-c", "AGXAccelerator", "-d", "1", "-l"],
+            timeout=2, stderr=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    match = re.search(rb'"Device Utilization %"=(\d+)', output)
+    return int(match[1]) if match else None
+
+
+def inspection_page(query):
+    reports = {}
+    for path in sorted((ROOT / "outputs/reports").glob("*/results.json")):
+        try:
+            data = json.loads(path.read_text())
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(data.get("run"), dict) and "schedule" in data["run"]:
+            reports[path.parent.name] = data
+    for path in (ROOT / "configs").glob("mlx_scratch_*.json"):
+        config = json.loads(path.read_text())
+        reports.setdefault(config["run_name"], {"config": config, "run": {}})
+    baseline = json.loads((ROOT / "configs/mlx_overnight_10l_21m.json").read_text())
+    reports.setdefault(baseline["run_name"], {"config": baseline, "run": {}})
+    active_runs = {key for key in reports if lock_held(ROOT / "outputs/models" / key / ".runner.lock")}
+    default = next(iter(sorted(active_runs)), "scratch-depth-100m")
+    name = query.get("run", [default])[0]
+    if name not in reports:
+        raise KeyError(name)
+    report = reports[name]
+    run = report["run"]
+    cfg = report["config"]
+    points = run.get("curve", [])
+    last = points[-1] if points else {}
+    step = run.get("step", last.get("step", 0))
+    tokens = run.get("targets", last.get("targets", 0))
+    log = ROOT / "outputs/reports" / name / "training.log"
+    training_rows = ""
+    compute_values = []
+    sample_label = ""
+    if log.is_file():
+        with log.open("rb") as handle:
+            handle.seek(max(0, log.stat().st_size - 32768))
+            lines = handle.read().decode(errors="replace")
+        progress = re.findall(r"progress step=(\d+)/\d+.*?targets=([\d,]+)", lines)
+        if progress and int(progress[-1][0]) > step:
+            step, tokens = int(progress[-1][0]), int(progress[-1][1].replace(",", ""))
+        readings = re.findall(r"progress step=(\d+)/\d+ lr=(\S+) loss=(\S+) grad_norm=(\S+)", lines)
+        training_rows = "".join(
+            f"<tr><td>{int(n):,}</td><td>{escape(loss)}</td><td>{escape(norm)}</td><td>{escape(lr)}</td></tr>"
+            for n, lr, loss, norm in reversed(readings[-8:])
+        )
+        telemetry = re.findall(
+            r"mlx step=(\d+) targets=(\d+) active=(\d+) cache=(\d+) peak=(\d+) "
+            r"tokens_s=([\d.]+) ms_update=([\d.]+) ts=(\d+)", lines)
+        if telemetry:
+            sample, seen, used, cached, peak, rate, latency, stamp = telemetry[-1]
+            if int(sample) > step:
+                step, tokens = int(sample), int(seen)
+            sample_label = (f"Trainer sample at update {int(sample):,} · "
+                            + datetime.fromtimestamp(int(stamp)).astimezone().strftime("%H:%M:%S %Z"))
+            compute_values = [
+                ("Training throughput", f"{float(rate):,.0f} tokens/s"),
+                ("Time per update", f"{float(latency):,.0f} ms"),
+                ("MLX active", f"{int(used) / 2**30:.2f} GiB"),
+                ("MLX cached", f"{int(cached) / 2**30:.2f} GiB"),
+                ("MLX peak active", f"{int(peak) / 2**30:.2f} GiB"),
+            ]
+    if not compute_values and run.get("mx_peak_memory_bytes"):
+        compute_values.append(("Recorded MLX peak", f"{run['mx_peak_memory_bytes'] / 2**30:.2f} GiB"))
+    if name in active_runs:
+        usage = gpu_usage()
+        compute_values.append(("System GPU at page refresh", f"{usage}%" if usage is not None else "Unavailable"))
+    compute = ""
+    if compute_values:
+        cards = "".join(f"<dl><dt>{label}</dt><dd>{value}</dd></dl>" for label, value in compute_values)
+        compute = f'<section><h2>MLX memory and compute</h2><small>{sample_label}</small><div class="stats">{cards}</div></section>'
+    if name in active_runs:
+        status = "Trainer active"
+    elif lock_held(log.parent / "queue.lock"):
+        status = "Queued after depth training and evaluation"
+    elif run.get("complete"):
+        status = "Training target reached"
+    elif run.get("deadline_reached"):
+        status = "Paused at wall budget"
+    elif "step" in run:
+        status = "Bounded run ended"
+    else:
+        status = "Latest saved report" if points else "Configured · awaiting start"
+    target = cfg.get("target_tokens")
+    meter = ""
+    if target:
+        meter = f'<progress aria-label="Training token target" value="{min(tokens,target)}" max="{target}"></progress><small>{tokens / target:.2%} of {target:,} target tokens</small>'
+    values = [("Update", f"{step:,}"), ("Tokens seen", f"{tokens:,}"),
+              ("Parameters", f"{run['parameters']:,}" if "parameters" in run else "Pending")]
+    stats = "".join(f"<dl><dt>{label}</dt><dd>{value}</dd></dl>" for label,value in values)
+    def metric(point, key):
+        value = point.get(key)
+        return "—" if value is None else f"{value:.4f}"
+    rows = "".join(f"<tr><td>{v['step']:,}</td><td>{v['targets']:,}</td>"
+                   f"<td>{metric(v,'dev_bits_per_utf8_byte')}</td><td>{metric(v,'chat_dev_bpb')}</td>"
+                   f"<td>{metric(v,'selection_bpb')}</td></tr>" for v in reversed(points))
+    samples = []
+    for mode in ("sampled", "greedy"):
+        for prompt, item in last.get(mode, {}).items():
+            completion = item.get("continuation","") if isinstance(item,dict) else item
+            samples.append(f"<details><summary>{mode.title()} · {escape(prompt)}</summary><blockquote lang='es'>{escape(completion) or '(end of sequence)'}</blockquote></details>")
+    cadence = (f"Progress logs every 500 updates. Public evaluations every {cfg['eval_every']:,} updates."
+               if "sources" in cfg and "eval_every" in cfg else "Evaluations are shown at their saved updates.")
+    training = (f'<section><h2>Recent optimizer updates</h2><p>Loss and gradient norm are from the logged training batch.</p>'
+                f'<div class="scroll"><table><thead><tr><th>Update</th><th>Training loss</th><th>Gradient norm</th>'
+                f'<th>Learning rate</th></tr></thead><tbody>{training_rows}</tbody></table></div></section>'
+                if training_rows else "")
+    options = "".join(f'<option value="{escape(key)}"{" selected" if key == name else ""}>{escape(key)}</option>' for key in [default, *sorted(reports.keys()-{default})])
+    template = Template((ROOT / "scripts/templates/inspection.html").read_text())
+    return template.substitute(options=options, name=escape(name), status=status, asof=datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z"),
+                               compute=compute, training=training, evaluation_step=f"{last.get('step', 0):,}" if points else "pending", stats=stats, progress=meter, cadence=cadence, refresh="/?"+urlencode({"run":name}),
+                               curve=rows or '<tr><td colspan="5">Awaiting evaluation</td></tr>', samples="".join(samples) or "<p>Awaiting completions.</p>")
 
 
 def page():
@@ -147,11 +284,23 @@ def config_page():
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
+        mime = "text/html; charset=utf-8"
         if url.path == "/":
+            try:
+                body = inspection_page(parse_qs(url.query)).encode("utf-8")
+            except KeyError:
+                self.send_error(404, "Unknown run")
+                return
+        elif url.path in {"/Investigation.md", "/status/2026-11-28-handover.md", "/status/2026-11-28-step7-decision-gate.md", "/status/2026-11-29-overnight-training-plan.md", "/status/2026-11-29-local-scratch-plan.md"}:
+            body = (ROOT / "docs" / url.path.lstrip("/")).read_bytes()
+            mime = "text/plain; charset=utf-8"
+        elif url.path == "/fixtures":
             body = page().encode("utf-8")
         elif url.path == "/experiments":
             body = config_page().encode("utf-8")
-        elif url.path == "/architecture":
+        elif url.path == "/experiments.html":
+            body = (ROOT / "docs/experiments.html").read_bytes()
+        elif url.path in {"/architecture", "/architecture.html"}:
             body = (ROOT / "docs/architecture.html").read_bytes()
         elif url.path == "/data" and (ROOT / "data/raw/fineweb2-es-inspection/manifest.json").exists():
             try:
@@ -163,7 +312,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Type", mime)
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)

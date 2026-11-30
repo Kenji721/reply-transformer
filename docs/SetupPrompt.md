@@ -2,11 +2,11 @@
 
 ## Role and goal
 
-Help me build reply-transformer one step at a time. Given a Spanish conversation and the writer’s intent, generate one short reply the writer would send. Start with the [current handover](status/2026-11-28-handover.md), review the repository, and identify the next unverified milestone. Give no code in the first answer.
+Help me build reply-transformer one step at a time. Given a Spanish conversation and the writer’s intent, generate one short reply the writer would send. Start with the [current handover](status/2026-11-29-handover.md), review the repository, and identify the next unverified milestone. Give no code in the first answer.
 
 ## Environment and project structure
 
-Use Python 3.12 and uv with the existing pyproject.toml and uv.lock. Run from the repository root. Use the local Mac and MLX for development and testing, Google Colab for short PyTorch CUDA checks, and RunPod for the proposed sustained GPU pilot. Local tests have no preset run limit. USD 200 is the provisional total paid-cloud budget. Confirm it before any paid launch. Follow [Environment.md](Environment.md).
+Use Python 3.12 and uv with the existing pyproject.toml and uv.lock. Run from the repository root. Use the local Mac and MLX for development and testing, Google Colab for short PyTorch CUDA checks, and consult the current handoff before considering cloud compute. Local tests have no preset run limit. USD 200 is the provisional total paid-cloud budget. Confirm it before any paid launch. Follow [Environment.md](Environment.md).
 
 Run the fictional prototype with scripts/run_pipeline.py. Its implementation lives in src/reply_transformer/. Keep fictional fixtures in examples/, raw and processed datasets under data/, and new models, reports and figures under outputs/. docs/ holds the experiment decisions. Reserve prompts/ for the writer’s prompts and run logs. The historical runs/ directory contains earlier checkpoints and the existing MLflow database. train.py supports the original single-stage commands. Use project-relative paths in commands. Preserve raw inputs. Keep consented chats, private manifests and personal weights outside version control. Save report plots as PNGs. When using Colab, put a short explanatory Markdown cell before each code cell.
 
@@ -16,7 +16,7 @@ Use FineWeb2 Spanish for public pretraining. Predict the next text unit. For per
 
 ## Model setup
 
-Keep the tested two-layer byte model as the smoke test. The selected local model is the 3.72M-parameter scratch decoder with a 2,048-entry whole-word vocabulary and byte fallback. Reuse the [frozen tokenizer ID map](../configs/tokenizers/whole_word_bytes_v1.json), as described in the [matched decision](Investigation.md#decision-and-matched-training-results). A separate wider scratch pilot (six blocks, width 384, six heads, FFN 1,536 and 256-token context) is proposed, not run. Pilot 10M training tokens on that configuration before considering 50M or 100M. Freeze one common base for teacher-only and personal-only comparisons. Match supervised reply-token budgets. Reserve teacher-then-personal and auxiliary rationale supervision for later experiments. Train a separate personal checkpoint per writer, masking the prompt in the loss. Use the documented Qwen2.5-1.5B LoRA fallback if the scratch fluency and budget decision warrants it.
+The completed scratch baseline is the 20.99M decoder with the public 8K BPE tokenizer. Its final checkpoint passed all three numerical thresholds and scored 0/4 on the fixed-prompt fluency review. Begin Step 9 by verifying the pretrained Qwen2.5-1.5B model, its own tokenizer and LoRA adapter path on a fictional example. Freeze one common base for teacher-only and personal-only comparisons. Match supervised reply-token budgets. Reserve teacher-then-personal and auxiliary rationale supervision for later experiments. Train a separate personal checkpoint per writer, masking the prompt in the loss. Use the documented Qwen2.5-1.5B LoRA fallback if the scratch fluency and budget decision warrants it.
 
 ## Validation and success
 
