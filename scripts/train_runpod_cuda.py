@@ -418,7 +418,9 @@ def main() -> None:
     parser.add_argument("--data-root", type=Path, default=ROOT, help="Base directory for relative shard manifests (e.g., pod-local scratch disk)")
     parser.add_argument("--output-root", type=Path, default=ROOT / "outputs", help="Directory for models/ and reports/ (e.g., persistent network volume)")
     parser.add_argument("--run-name", type=str, default=None)
+    parser.add_argument("--init-from", type=Path, default=None, help="Initialize model weights from a saved checkpoint (mutually exclusive with --resume)")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--save-milestones", action="store_true", help="Also save checkpoints/milestone_<M>m at each eval milestone")
     parser.add_argument("--target-tokens", type=int, default=None, help="Override target_tokens (supports WSD plateau extension on --resume)")
     parser.add_argument("--stage1-tokens", type=int, default=None, help="Override stage1_tokens (for extending WSD stable plateau)")
     parser.add_argument("--max-steps", type=int, default=None)
@@ -454,6 +456,9 @@ def main() -> None:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         parser.error(f"Another process holds lock for run {run_name}")
+
+    if args.init_from is not None and args.resume:
+        parser.error("--init-from and --resume are mutually exclusive")
 
     resume_path = model_dir / "checkpoints/latest"
     report_path = report_dir / "results.json"
@@ -503,7 +508,21 @@ def main() -> None:
     if device.type == "cuda":
         torch.cuda.manual_seed_all(seed)
 
+    init_from_path_str: str | None = None
+    init_from_sha256: str | None = None
     raw_model = ModernDecoder(mcfg).to(device)
+    if args.init_from is not None and not args.resume:
+        init_path = args.init_from.resolve(strict=True)
+        init_sha = hashlib.sha256(init_path.read_bytes()).hexdigest()
+        init_blob = torch.load(init_path, map_location="cpu", weights_only=True)
+        if init_blob.get("model_config") != mcfg.to_dict():
+            parser.error(f"Checkpoint model_config mismatch in {init_path}")
+        raw_model.load_state_dict(init_blob["model_state"])
+        del init_blob
+        raw_model = raw_model.to(device)
+        init_from_path_str = str(init_path)
+        init_from_sha256 = init_sha
+        print(f"[init] Loaded weights from {init_path} ({init_sha[:12]})", flush=True)
     raw_model.gradient_checkpointing = bool(args.grad_checkpoint)
     model: torch.nn.Module = raw_model
     compiled = False
@@ -540,6 +559,12 @@ def main() -> None:
                 onat, ocnat, _ = build_windows(tokenizer, oasst_dev_docs, mcfg.context)
                 dev_sets[f"web_{mcfg.context}"] = (wnat, cnat)
                 dev_sets[f"oasst_{mcfg.context}"] = (onat, ocnat)
+        for extra_name, rel_path in cfg.get("extra_dev_corpora", {}).items():
+            extra_p = ROOT / rel_path
+            if extra_p.is_file():
+                edocs = [json.loads(line) for line in extra_p.read_text(encoding="utf-8").splitlines() if line.strip()]
+                ewin, ecnt, _ = build_windows(tokenizer, edocs, mcfg.context)
+                dev_sets[f"{extra_name}_{mcfg.context}"] = (ewin, ecnt)
 
     micro_bs = int(tcfg["micro_batch_size"])
     grad_accum = int(tcfg["grad_accum_steps"])
@@ -571,6 +596,8 @@ def main() -> None:
         tokens_seen = int(tstate["tokens_seen"])
         train_seconds = float(tstate["train_seconds"])
         best_sel_bpb = tstate.get("best_sel_bpb")
+        init_from_path_str = tstate.get("init_from")
+        init_from_sha256 = tstate.get("init_from_sha256")
         pre_cooldown_saved = bool(tstate.get("pre_cooldown_saved", False))
         completed_milestones = list(tstate.get("completed_milestones", []))
         next_ckpt_tokens = int(tstate.get("next_ckpt_tokens", ((tokens_seen // ckpt_every_tokens) + 1) * ckpt_every_tokens))
@@ -591,6 +618,8 @@ def main() -> None:
             "compiled": compiled,
             "bf16": use_bf16,
             "parameters": raw_model.num_parameters(),
+            "init_from": init_from_path_str,
+            "init_from_sha256": init_from_sha256,
             "config": cfg,
         }
     )
@@ -599,6 +628,8 @@ def main() -> None:
         cmeta, _ = streamer.state_dict()
         return {
             "config_sha256": config_sha,
+            "init_from": init_from_path_str,
+            "init_from_sha256": init_from_sha256,
             "step": step,
             "tokens_seen": tokens_seen,
             "train_seconds": train_seconds,
@@ -669,10 +700,26 @@ def main() -> None:
         if f"web_{mcfg.context}" in metrics:
             entry[f"web_{mcfg.context}_bpb"] = metrics[f"web_{mcfg.context}"]["dev_bits_per_utf8_byte"]
             entry[f"oasst_{mcfg.context}_bpb"] = metrics[f"oasst_{mcfg.context}"]["dev_bits_per_utf8_byte"]
+        for dname in cfg.get("extra_dev_corpora", {}):
+            ek = f"{dname}_{mcfg.context}"
+            if ek in metrics:
+                entry[f"{ek}_bpb"] = metrics[ek]["dev_bits_per_utf8_byte"]
+
+        conv_key = f"chatsubs_dev_{mcfg.context}"
+        if conv_key in metrics and f"web_{mcfg.context}" in metrics and f"oasst_{mcfg.context}" in metrics:
+            conv_sel = (
+                0.50 * metrics[conv_key]["dev_bits_per_utf8_byte"]
+                + 0.25 * metrics[f"oasst_{mcfg.context}"]["dev_bits_per_utf8_byte"]
+                + 0.25 * metrics[f"web_{mcfg.context}"]["dev_bits_per_utf8_byte"]
+            )
+            entry["selection_conv_1024_bpb"] = conv_sel
+            sel_for_best = conv_sel
+        else:
+            sel_for_best = sel_bpb
 
         curve.append(entry)
-        if best_sel_bpb is None or sel_bpb < best_sel_bpb:
-            best_sel_bpb = sel_bpb
+        if best_sel_bpb is None or sel_for_best < best_sel_bpb:
+            best_sel_bpb = sel_for_best
             save_ckpt("best")
         report["run"] = {
             "step": step,
@@ -683,9 +730,10 @@ def main() -> None:
             "curve": curve,
         }
         save_json_atomic(report_path, report)
+        extra_msg = f" conv_sel={entry['selection_conv_1024_bpb']:.4f} chatsubs={entry[f'{conv_key}_bpb']:.4f}" if "selection_conv_1024_bpb" in entry else ""
         print(
             f"[eval step={step:,} tok={tokens_seen/1e6:.2f}M] web256={web_bpb:.4f} oasst256={chat_bpb:.4f} "
-            f"sel256={sel_bpb:.4f} eval_s={entry['evaluation_seconds']:.1f}",
+            f"sel256={sel_bpb:.4f}{extra_msg} eval_s={entry['evaluation_seconds']:.1f}",
             flush=True,
         )
         return entry
@@ -827,6 +875,10 @@ def main() -> None:
         )
         return
 
+    # Step-0 baseline anchor when continuing from an existing checkpoint
+    if args.init_from is not None and not args.resume and not args.skip_eval and dev_sets:
+        run_public_eval(0.0, None, None)
+
     # Full training loop
     deadline = started + args.max_seconds
     last_loss: float | None = None
@@ -871,6 +923,10 @@ def main() -> None:
             if tokens_seen >= ms and ms not in completed_milestones:
                 completed_milestones.append(ms)
                 run_public_eval(lr, last_loss, last_gnorm)
+                if args.save_milestones:
+                    mtag = f"milestone_{ms // 1_000_000}m"
+                    ms_sec = save_ckpt(mtag, keep_previous=True)
+                    print(f"  [ckpt {mtag}] step={step:,} tok={tokens_seen:,} ({ms_sec:.2f}s)", flush=True)
 
         # Periodic resumable checkpointing (every 100M tokens)
         if ckpt_every_tokens > 0 and tokens_seen >= next_ckpt_tokens and tokens_seen < target_tokens:
