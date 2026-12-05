@@ -2,7 +2,7 @@
 
 ## Role and goal
 
-Help me build reply-transformer one step at a time. Given a Spanish conversation and the writer’s intent, generate one short reply the writer would send. Start with the [current handover](status/2026-11-29-handover.md), review the repository, and identify the next unverified milestone. Give no code in the first answer.
+Help me build reply-transformer one step at a time. Given a Spanish conversation and the writer’s intent, generate one short reply the writer would send. Start with the [latest handover](status/2026-12-03-handover.md) and [PROJECT_GUIDE.md](PROJECT_GUIDE.md), review the repository, and identify the next unverified milestone. Give no code in the first answer.
 
 ## Environment and project structure
 
@@ -16,7 +16,7 @@ Use FineWeb2 Spanish for public pretraining. Predict the next text unit. For per
 
 ## Model setup
 
-The completed scratch baseline is the 20.99M decoder with the public 8K BPE tokenizer. Its final checkpoint passed all three numerical thresholds and scored 0/4 on the fixed-prompt fluency review. Begin Step 9 by verifying the pretrained Qwen2.5-1.5B model, its own tokenizer and LoRA adapter path on a fictional example. Freeze one common base for teacher-only and personal-only comparisons. Match supervised reply-token budgets. Reserve teacher-then-personal and auxiliary rationale supervision for later experiments. Train a separate personal checkpoint per writer, masking the prompt in the loss. Use the documented Qwen2.5-1.5B LoRA fallback if the scratch fluency and budget decision warrants it.
+The current scratch baseline is the `176.2M` `ModernDecoder` (`configs/runpod_176m_4b.json`, frozen `byte_bpe_8k_v2` tokenizer) pretrained on 4.0B Spanish tokens on RunPod (`outputs/models/runpod-176m-4b-es-v1/checkpoints/best/model.pt`), followed by local Step 9 v3 SFT (`pilot-mixed-v2`, using `step9-v3` WhatsApp + NO-RAG `persona-synth-v2`). Historical Mac ablations (`20.99M` / `54.76M`) are archived under `outputs/`. Keep `Qwen2.5-1.5B` LoRA as the final pretrained comparison on identical splits and sealed test episodes. For Step 9, mask the prompt in the loss and preserve strict privacy/holdout boundaries.
 
 ## Validation and success
 

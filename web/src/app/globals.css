@@ -1,0 +1,298 @@
+@import "tailwindcss";
+:root {
+  --wine: #990f3d;
+  --line: #ded8d3;
+  color: #2d2928;
+  background: #fffdf9;
+  font-family: Arial, Helvetica, sans-serif;
+}
+body {
+  margin: 0;
+}
+header {
+  border-top: 4px solid var(--wine);
+  border-bottom: 1px solid var(--line);
+  background: white;
+}
+nav,
+main {
+  max-width: 1140px;
+  margin: auto;
+  padding: 1rem clamp(1rem, 4vw, 3rem);
+}
+nav,
+.title,
+.bar,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+nav strong,
+h1,
+h2,
+h3,
+legend {
+  font-family: Georgia, serif;
+}
+nav strong {
+  font-size: 1.4rem;
+  margin-right: auto;
+}
+nav a {
+  font-size: 0.9rem;
+}
+a:hover {
+  text-decoration: underline;
+}
+main {
+  padding-block: 3rem;
+}
+h1 {
+  font-size: clamp(2.3rem, 6vw, 4.5rem);
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+}
+h2,
+legend {
+  font-size: 1.6rem;
+}
+h3 {
+  font-size: 1.35rem;
+}
+.title,
+.bar,
+.actions {
+  justify-content: space-between;
+}
+.title,
+.intro {
+  margin-bottom: 2rem;
+}
+button,
+.pill,
+small {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.45rem 0.8rem;
+  background: white;
+  font-size: 0.85rem;
+}
+.pill,
+small {
+  border-radius: 2rem;
+}
+.primary {
+  background: var(--wine);
+  color: white;
+}
+button {
+  cursor: pointer;
+}
+button:hover:enabled {
+  border-color: var(--wine);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.notice {
+  border-left: 3px solid var(--wine);
+  background: #f8e8ee;
+  padding: 0.65rem 1rem;
+  margin-bottom: 1rem;
+}
+.notice button {
+  margin-left: 0.5rem;
+}
+.workspace,
+.cards,
+.comparison,
+.prompts {
+  display: grid;
+  gap: 1rem;
+}
+.expanded {
+  grid-template-columns: 270px minmax(0, 1fr);
+}
+aside,
+.panel,
+.cards article,
+dialog {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  padding: 1.25rem;
+}
+.panel {
+  padding: 0;
+  min-width: 0;
+}
+.bar,
+.composer,
+.transcript {
+  padding: 1.25rem;
+}
+.bar {
+  border-bottom: 1px solid var(--line);
+}
+.bar span,
+small {
+  color: #655a58;
+}
+.transcript {
+  min-height: 320px;
+  max-height: 60vh;
+  overflow: auto;
+}
+.prompts,
+.comparison {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 1rem;
+}
+.prompts button {
+  text-align: left;
+}
+.composer {
+  border-top: 1px solid var(--line);
+}
+label {
+  display: block;
+  margin: 0.8rem 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+input:not([type="checkbox"]),
+select,
+textarea {
+  display: block;
+  width: 100%;
+  margin-top: 0.3rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.5rem;
+  font: inherit;
+  font-weight: 400;
+}
+input[type="range"],
+meter {
+  accent-color: var(--wine);
+}
+output {
+  float: right;
+}
+.contact,
+.writer {
+  width: fit-content;
+  max-width: 85%;
+  border-radius: 12px;
+  padding: 0.65rem 0.9rem;
+  margin: 0.4rem 0;
+  background: #f1f2f4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.writer {
+  background: #f8e8ee;
+  color: #671031;
+  margin-left: auto;
+}
+.reply {
+  text-align: right;
+  padding-bottom: 1rem;
+}
+.comparison .reply {
+  border: 1px solid var(--line);
+  padding: 0.75rem;
+}
+small {
+  display: inline-block;
+}
+.comparison button {
+  display: block;
+  margin: 0.5rem 0 0 auto;
+}
+dialog {
+  margin: auto;
+  width: min(92vw, 420px);
+}
+dialog::backdrop {
+  background: #23171d77;
+}
+.report {
+  max-width: 1000px;
+}
+.report section {
+  border-top: 1px solid var(--line);
+  padding: 1.6rem 0;
+  overflow-x: auto;
+}
+.report p {
+  line-height: 1.7;
+  margin: 0.8rem 0;
+}
+.report .intro {
+  font-size: 1.15rem;
+  max-width: 74ch;
+}
+.flow {
+  width: 100%;
+  margin: 1rem 0;
+}
+.cards {
+  grid-template-columns: repeat(3, 1fr);
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  margin: 1rem 0 1.5rem;
+}
+td,
+th {
+  text-align: left;
+  padding: 0.55rem;
+  border-bottom: 1px solid var(--line);
+}
+thead {
+  background: #f8e8ee;
+}
+caption {
+  text-align: left;
+  padding: 0.5rem 0;
+  color: #685e59;
+}
+.result {
+  display: grid;
+  grid-template-columns: 110px 1fr 55px;
+  align-items: center;
+  gap: 0.7rem;
+}
+.result meter {
+  width: 100%;
+}
+@media (max-width: 700px) {
+  .expanded,
+  .comparison,
+  .cards,
+  .prompts {
+    grid-template-columns: 1fr;
+  }
+  .report table {
+    font-size: 0.8rem;
+  }
+  td,
+  th {
+    padding: 0.35rem;
+  }
+  nav {
+    gap: 0.65rem;
+  }
+  nav strong {
+    width: 100%;
+  }
+  .flow {
+    min-width: 395px;
+  }
+}

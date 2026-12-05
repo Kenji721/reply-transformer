@@ -1,0 +1,853 @@
+{
+  "created_at": "2026-11-30T01:27:18",
+  "dataset": "epfml/FineWeb2-HQ",
+  "subset": "spa_Latn",
+  "revision": "c0c06e94fd3a44ae9e802b2b0fc533817601eb5e",
+  "license": "ODC-BY-1.0",
+  "language": "es",
+  "seed": 42,
+  "tokenizer_path": "configs/tokenizers/byte_bpe_8k_v2.json",
+  "tokenizer_sha256": "247122a127cf492e202556d3401b895e3f1163ed7d1ff0bdb50fbc2e67b6da3f",
+  "exclusions_path": "configs/data/heldout_exclusions_v1.json",
+  "exclusions_sha256": "581866c841b7f82f64a2bb5225ca02a9c446a627212899012fb712ef0b4b77ff",
+  "dtype": "uint16",
+  "counts": {
+    "train_docs": 4320265,
+    "train_utf8_bytes": 14554508298,
+    "train_text_tokens": 3731359597,
+    "train_total_tokens": 3740000127
+  },
+  "dropped": {
+    "empty": 0,
+    "held_out": 0,
+    "duplicate": 19
+  },
+  "bytes_per_text_token": 3.9006,
+  "http_bytes_downloaded": 17131849716,
+  "build_seconds": 4152.16,
+  "files_used": [
+    {
+      "file": "spa_Latn/000_00059.parquet",
+      "row_groups_read": 87,
+      "docs_accepted": 86349,
+      "tokens_accepted": 74796146,
+      "http_bytes": 344332450
+    },
+    {
+      "file": "spa_Latn/000_00207.parquet",
+      "row_groups_read": 87,
+      "docs_accepted": 86198,
+      "tokens_accepted": 73746560,
+      "http_bytes": 341199450
+    },
+    {
+      "file": "spa_Latn/000_00330.parquet",
+      "row_groups_read": 86,
+      "docs_accepted": 85371,
+      "tokens_accepted": 73597345,
+      "http_bytes": 333879103
+    },
+    {
+      "file": "spa_Latn/000_00180.parquet",
+      "row_groups_read": 89,
+      "docs_accepted": 88230,
+      "tokens_accepted": 70331718,
+      "http_bytes": 327579301
+    },
+    {
+      "file": "spa_Latn/000_00218.parquet",
+      "row_groups_read": 86,
+      "docs_accepted": 85591,
+      "tokens_accepted": 75670002,
+      "http_bytes": 351674256
+    },
+    {
+      "file": "spa_Latn/000_00093.parquet",
+      "row_groups_read": 87,
+      "docs_accepted": 86360,
+      "tokens_accepted": 75561213,
+      "http_bytes": 348546375
+    },
+    {
+      "file": "spa_Latn/000_00155.parquet",
+      "row_groups_read": 87,
+      "docs_accepted": 86941,
+      "tokens_accepted": 80585686,
+      "http_bytes": 365303163
+    },
+    {
+      "file": "spa_Latn/000_00362.parquet",
+      "row_groups_read": 85,
+      "docs_accepted": 84098,
+      "tokens_accepted": 75360420,
+      "http_bytes": 348523428
+    },
+    {
+      "file": "spa_Latn/000_00074.parquet",
+      "row_groups_read": 87,
+      "docs_accepted": 86933,
+      "tokens_accepted": 74108795,
+      "http_bytes": 338058483
+    },
+    {
+      "file": "spa_Latn/000_00277.parquet",
+      "row_groups_read": 94,
+      "docs_accepted": 93153,
+      "tokens_accepted": 81734341,
+      "http_bytes": 367449052
+    },
+    {
+      "file": "spa_Latn/000_00170.parquet",
+      "row_groups_read": 90,
+      "docs_accepted": 89605,
+      "tokens_accepted": 76299546,
+      "http_bytes": 348578360
+    },
+    {
+      "file": "spa_Latn/000_00336.parquet",
+      "row_groups_read": 87,
+      "docs_accepted": 86688,
+      "tokens_accepted": 73160581,
+      "http_bytes": 332818485
+    },
+    {
+      "file": "spa_Latn/000_00387.parquet",
+      "row_groups_read": 53,
+      "docs_accepted": 52683,
+      "tokens_accepted": 50674936,
+      "http_bytes": 230964118
+    },
+    {
+      "file": "spa_Latn/000_00154.parquet",
+      "row_groups_read": 87,
+      "docs_accepted": 86467,
+      "tokens_accepted": 80973456,
+      "http_bytes": 369522847
+    },
+    {
+      "file": "spa_Latn/000_00292.parquet",
+      "row_groups_read": 87,
+      "docs_accepted": 86133,
+      "tokens_accepted": 68789103,
+      "http_bytes": 319160398
+    },
+    {
+      "file": "spa_Latn/000_00245.parquet",
+      "row_groups_read": 85,
+      "docs_accepted": 84543,
+      "tokens_accepted": 79525994,
+      "http_bytes": 368480974
+    },
+    {
+      "file": "spa_Latn/000_00303.parquet",
+      "row_groups_read": 87,
+      "docs_accepted": 86910,
+      "tokens_accepted": 74190742,
+      "http_bytes": 337028437
+    },
+    {
+      "file": "spa_Latn/000_00247.parquet",
+      "row_groups_read": 84,
+      "docs_accepted": 83600,
+      "tokens_accepted": 75963353,
+      "http_bytes": 349600612
+    },
+    {
+      "file": "spa_Latn/000_00092.parquet",
+      "row_groups_read": 86,
+      "docs_accepted": 85400,
+      "tokens_accepted": 75445465,
+      "http_bytes": 348563066
+    },
+    {
+      "file": "spa_Latn/000_00190.parquet",
+      "row_groups_read": 87,
+      "docs_accepted": 86074,
+      "tokens_accepted": 75654263,
+      "http_bytes": 345402034
+    },
+    {
+      "file": "spa_Latn/000_00132.parquet",
+      "row_groups_read": 83,
+      "docs_accepted": 82966,
+      "tokens_accepted": 78809944,
+      "http_bytes": 359036018
+    },
+    {
+      "file": "spa_Latn/000_00419.parquet",
+      "row_groups_read": 68,
+      "docs_accepted": 67602,
+      "tokens_accepted": 52293431,
+      "http_bytes": 243606866
+    },
+    {
+      "file": "spa_Latn/000_00037.parquet",
+      "row_groups_read": 89,
+      "docs_accepted": 88940,
+      "tokens_accepted": 70627791,
+      "http_bytes": 326520291
+    },
+    {
+      "file": "spa_Latn/000_00068.parquet",
+      "row_groups_read": 88,
+      "docs_accepted": 87430,
+      "tokens_accepted": 73446465,
+      "http_bytes": 338061121
+    },
+    {
+      "file": "spa_Latn/000_00355.parquet",
+      "row_groups_read": 85,
+      "docs_accepted": 84977,
+      "tokens_accepted": 74947578,
+      "http_bytes": 346423010
+    },
+    {
+      "file": "spa_Latn/000_00007.parquet",
+      "row_groups_read": 106,
+      "docs_accepted": 105800,
+      "tokens_accepted": 88069574,
+      "http_bytes": 396831656
+    },
+    {
+      "file": "spa_Latn/000_00094.parquet",
+      "row_groups_read": 87,
+      "docs_accepted": 86326,
+      "tokens_accepted": 75467687,
+      "http_bytes": 345380644
+    },
+    {
+      "file": "spa_Latn/000_00469.parquet",
+      "row_groups_read": 62,
+      "docs_accepted": 61816,
+      "tokens_accepted": 53825233,
+      "http_bytes": 248834157
+    },
+    {
+      "file": "spa_Latn/000_00280.parquet",
+      "row_groups_read": 92,
+      "docs_accepted": 91816,
+      "tokens_accepted": 76488076,
+      "http_bytes": 341213655
+    },
+    {
+      "file": "spa_Latn/000_00483.parquet",
+      "row_groups_read": 61,
+      "docs_accepted": 60435,
+      "tokens_accepted": 55630106,
+      "http_bytes": 256154616
+    },
+    {
+      "file": "spa_Latn/000_00237.parquet",
+      "row_groups_read": 86,
+      "docs_accepted": 85316,
+      "tokens_accepted": 76166900,
+      "http_bytes": 348517653
+    },
+    {
+      "file": "spa_Latn/000_00411.parquet",
+      "row_groups_read": 70,
+      "docs_accepted": 69103,
+      "tokens_accepted": 57631285,
+      "http_bytes": 263553866
+    },
+    {
+      "file": "spa_Latn/000_00041.parquet",
+      "row_groups_read": 86,
+      "docs_accepted": 85815,
+      "tokens_accepted": 72754067,
+      "http_bytes": 328620208
+    },
+    {
+      "file": "spa_Latn/000_00212.parquet",
+      "row_groups_read": 87,
+      "docs_accepted": 86521,
+      "tokens_accepted": 76208849,
+      "http_bytes": 345382314
+    },
+    {
+      "file": "spa_Latn/000_00225.parquet",
+      "row_groups_read": 86,
+      "docs_accepted": 85560,
+      "tokens_accepted": 75847238,
+      "http_bytes": 348550169
+    },
+    {
+      "file": "spa_Latn/000_00398.parquet",
+      "row_groups_read": 60,
+      "docs_accepted": 59830,
+      "tokens_accepted": 54772633,
+      "http_bytes": 249884735
+    },
+    {
+      "file": "spa_Latn/000_00021.parquet",
+      "row_groups_read": 100,
+      "docs_accepted": 99080,
+      "tokens_accepted": 77020460,
+      "http_bytes": 346501265
+    },
+    {
+      "file": "spa_Latn/000_00396.parquet",
+      "row_groups_read": 60,
+      "docs_accepted": 59482,
+      "tokens_accepted": 50814428,
+      "http_bytes": 229951950
+    },
+    {
+      "file": "spa_Latn/000_00375.parquet",
+      "row_groups_read": 84,
+      "docs_accepted": 83254,
+      "tokens_accepted": 77413162,
+      "http_bytes": 350623423
+    },
+    {
+      "file": "spa_Latn/000_00045.parquet",
+      "row_groups_read": 87,
+      "docs_accepted": 86858,
+      "tokens_accepted": 73002037,
+      "http_bytes": 334927519
+    },
+    {
+      "file": "spa_Latn/000_00088.parquet",
+      "row_groups_read": 86,
+      "docs_accepted": 85574,
+      "tokens_accepted": 71010098,
+      "http_bytes": 331758502
+    },
+    {
+      "file": "spa_Latn/000_00153.parquet",
+      "row_groups_read": 86,
+      "docs_accepted": 85525,
+      "tokens_accepted": 81104027,
+      "http_bytes": 367410424
+    },
+    {
+      "file": "spa_Latn/000_00072.parquet",
+      "row_groups_read": 87,
+      "docs_accepted": 86424,
+      "tokens_accepted": 74852779,
+      "http_bytes": 342257129
+    },
+    {
+      "file": "spa_Latn/000_00257.parquet",
+      "row_groups_read": 83,
+      "docs_accepted": 82410,
+      "tokens_accepted": 76168231,
+      "http_bytes": 345386878
+    },
+    {
+      "file": "spa_Latn/000_00182.parquet",
+      "row_groups_read": 87,
+      "docs_accepted": 86174,
+      "tokens_accepted": 70390491,
+      "http_bytes": 326520579
+    },
+    {
+      "file": "spa_Latn/000_00089.parquet",
+      "row_groups_read": 86,
+      "docs_accepted": 85144,
+      "tokens_accepted": 70430194,
+      "http_bytes": 329668601
+    },
+    {
+      "file": "spa_Latn/000_00457.parquet",
+      "row_groups_read": 65,
+      "docs_accepted": 64359,
+      "tokens_accepted": 56466012,
+      "http_bytes": 259304715
+    },
+    {
+      "file": "spa_Latn/000_00053.parquet",
+      "row_groups_read": 87,
+      "docs_accepted": 86940,
+      "tokens_accepted": 72545824,
+      "http_bytes": 330718397
+    },
+    {
+      "file": "spa_Latn/000_00313.parquet",
+      "row_groups_read": 89,
+      "docs_accepted": 88766,
+      "tokens_accepted": 69206260,
+      "http_bytes": 320240191
+    },
+    {
+      "file": "spa_Latn/000_00447.parquet",
+      "row_groups_read": 66,
+      "docs_accepted": 65771,
+      "tokens_accepted": 57321209,
+      "http_bytes": 266666759
+    },
+    {
+      "file": "spa_Latn/000_00175.parquet",
+      "row_groups_read": 88,
+      "docs_accepted": 87593,
+      "tokens_accepted": 73832401,
+      "http_bytes": 338030452
+    },
+    {
+      "file": "spa_Latn/000_00372.parquet",
+      "row_groups_read": 84,
+      "docs_accepted": 83902,
+      "tokens_accepted": 74054133,
+      "http_bytes": 340155897
+    },
+    {
+      "file": "spa_Latn/000_00429.parquet",
+      "row_groups_read": 16,
+      "docs_accepted": 15429,
+      "tokens_accepted": 15211859,
+      "http_bytes": 68491664
+    }
+  ],
+  "shards": [
+    {
+      "file": "train_0000.bin",
+      "tokens": 50183535,
+      "bytes": 100367070,
+      "sha256": "0b40b076253ba681533b2c2e96387afc9391de29f8ea97b44eedb599d0dd35cb"
+    },
+    {
+      "file": "train_0001.bin",
+      "tokens": 50507457,
+      "bytes": 101014914,
+      "sha256": "22f4a3556f59caa1c8f04db1d2117fc0c0ad9d591ee083acf34dc5dca2df9c94"
+    },
+    {
+      "file": "train_0002.bin",
+      "tokens": 50682657,
+      "bytes": 101365314,
+      "sha256": "3390eb76a49290d12bd6cd0428bf254650f0eb17ee0a6798f1eae81f4a58b0f3"
+    },
+    {
+      "file": "train_0003.bin",
+      "tokens": 50683463,
+      "bytes": 101366926,
+      "sha256": "8c3e56c4372dbc29547ff28a16154e00ba3dd307b3b0467f7b66c104b94b3cb4"
+    },
+    {
+      "file": "train_0004.bin",
+      "tokens": 50977281,
+      "bytes": 101954562,
+      "sha256": "9cd1c2802dafab6bc85f54f9116a50e2e8bee5bc6d352c729471938bffd60ccd"
+    },
+    {
+      "file": "train_0005.bin",
+      "tokens": 50489835,
+      "bytes": 100979670,
+      "sha256": "063b0424f473b29ea85e4722513142b650143e638f60b5bce6152ad28b3596d7"
+    },
+    {
+      "file": "train_0006.bin",
+      "tokens": 50533018,
+      "bytes": 101066036,
+      "sha256": "5acb401e1f9c26833aa8d25dadb56fbc3aea4130673277c5fec8bf9b0db85585"
+    },
+    {
+      "file": "train_0007.bin",
+      "tokens": 50861149,
+      "bytes": 101722298,
+      "sha256": "0b64873ef5643aadffe2b0501495a2904d4600b862ff6eae4637fae18dea9a45"
+    },
+    {
+      "file": "train_0008.bin",
+      "tokens": 50735323,
+      "bytes": 101470646,
+      "sha256": "0080bc555f089dea7d8c453fc250d47a25d209a746aa1550ee3ce00d35a1e697"
+    },
+    {
+      "file": "train_0009.bin",
+      "tokens": 51046715,
+      "bytes": 102093430,
+      "sha256": "16fff9576f0a188648a429b995882b5dc7e7f75e9cd2249ff736c5d1cc252ca4"
+    },
+    {
+      "file": "train_0010.bin",
+      "tokens": 50545121,
+      "bytes": 101090242,
+      "sha256": "1d545ca1480cf380c6883b70ed722c454a5195547728a664a1f4a7ea1ac2bbee"
+    },
+    {
+      "file": "train_0011.bin",
+      "tokens": 50763785,
+      "bytes": 101527570,
+      "sha256": "f9303ea528a7802027435c3401efcba4c283ae5a5c31883fd00728acb684ddef"
+    },
+    {
+      "file": "train_0012.bin",
+      "tokens": 51075060,
+      "bytes": 102150120,
+      "sha256": "00e271cb329fd6dce95112a6e2c5686e53e9bbedd1263c6e4aa8b87fe14c67d3"
+    },
+    {
+      "file": "train_0013.bin",
+      "tokens": 50412905,
+      "bytes": 100825810,
+      "sha256": "eddd218fab59ed8e704876bf22bf4d497ac0d012da883ce917cf8c52af2a1a66"
+    },
+    {
+      "file": "train_0014.bin",
+      "tokens": 50124784,
+      "bytes": 100249568,
+      "sha256": "4014a543b82e5e7697bd9c1a934982362a7cf63025ce2df0248bd3fd22889b82"
+    },
+    {
+      "file": "train_0015.bin",
+      "tokens": 50629553,
+      "bytes": 101259106,
+      "sha256": "80c6b22f91ba9e5dfac7a1c4b19a97eef0fab3a4454f4b5fb3c5c2a66fb4adb4"
+    },
+    {
+      "file": "train_0016.bin",
+      "tokens": 50542447,
+      "bytes": 101084894,
+      "sha256": "3c17ab1a8ddbb9c37783667d7291da2e1be11f63b86acaa613264b51b4ed1a94"
+    },
+    {
+      "file": "train_0017.bin",
+      "tokens": 50230727,
+      "bytes": 100461454,
+      "sha256": "aeaa00826e6cac81f81834412b4c6479ff6e861ad5f2237af524f2e1e05770ad"
+    },
+    {
+      "file": "train_0018.bin",
+      "tokens": 50257530,
+      "bytes": 100515060,
+      "sha256": "707f64b471487920dd982bc559d0d2250fa97b56010cd8a94feab1e73307ac83"
+    },
+    {
+      "file": "train_0019.bin",
+      "tokens": 50694919,
+      "bytes": 101389838,
+      "sha256": "55e1de14ae1f14166efb3cfd657ae6e48e017da8e0fb1bf88cb682c831bad111"
+    },
+    {
+      "file": "train_0020.bin",
+      "tokens": 50708621,
+      "bytes": 101417242,
+      "sha256": "9ff7f5b0b950924829a35b4f5e042f5aa94759abf609caeadbe57e1df113d8f5"
+    },
+    {
+      "file": "train_0021.bin",
+      "tokens": 50352265,
+      "bytes": 100704530,
+      "sha256": "2898c99b7d5eb93711eeaa19051f87a8fbddf49d66ee522778cef7f14d67cf12"
+    },
+    {
+      "file": "train_0022.bin",
+      "tokens": 50846066,
+      "bytes": 101692132,
+      "sha256": "659be5e2b655e4ee038641b3a6ce6c93efe2d4421defc367f71270ebf93e1f25"
+    },
+    {
+      "file": "train_0023.bin",
+      "tokens": 50178173,
+      "bytes": 100356346,
+      "sha256": "fe4811f68a20913e60e78607a671cc8d7b1614041544bbc17e8afdcd2df4c7e1"
+    },
+    {
+      "file": "train_0024.bin",
+      "tokens": 50157363,
+      "bytes": 100314726,
+      "sha256": "4fae84195a5f71799536f83ee42e65c131be078e61764454c9d693d0bbda946e"
+    },
+    {
+      "file": "train_0025.bin",
+      "tokens": 50773944,
+      "bytes": 101547888,
+      "sha256": "d14a68dd82799c54237e38db99c0e424d77990ff2f61699765470223ecb9b57a"
+    },
+    {
+      "file": "train_0026.bin",
+      "tokens": 50380771,
+      "bytes": 100761542,
+      "sha256": "01dda66ab3c396716e66fd3ce7fdb1a429226b51548073aac41f0ed9ccb92eea"
+    },
+    {
+      "file": "train_0027.bin",
+      "tokens": 50463944,
+      "bytes": 100927888,
+      "sha256": "9f3cfaa5e2d56206f308b255289fdd3f1c0dbbab071fab9989075f1340e339af"
+    },
+    {
+      "file": "train_0028.bin",
+      "tokens": 50525002,
+      "bytes": 101050004,
+      "sha256": "f02c37bd4b1e09f80651986f9fcd5e7c3a43d8ef69e55ccbe27173dfd3809b9d"
+    },
+    {
+      "file": "train_0029.bin",
+      "tokens": 50188576,
+      "bytes": 100377152,
+      "sha256": "b2bd87c51c0f8f66ef8c01babb6c3773dfa508159b206a00785b6edac3c09c97"
+    },
+    {
+      "file": "train_0030.bin",
+      "tokens": 50261351,
+      "bytes": 100522702,
+      "sha256": "6008e92fda8ebcc6c112db49a9f1920dbb4d213a3135859c07aa3d6bb67cd952"
+    },
+    {
+      "file": "train_0031.bin",
+      "tokens": 50459700,
+      "bytes": 100919400,
+      "sha256": "9718f519db782e53a124b8c2dc96bd5398369eaa03993264d5c804e268d2cbc8"
+    },
+    {
+      "file": "train_0032.bin",
+      "tokens": 50464117,
+      "bytes": 100928234,
+      "sha256": "49269701587a6324cb2bde075cc8994de1e55b1cbbcfb77716c6a8c617ab3c34"
+    },
+    {
+      "file": "train_0033.bin",
+      "tokens": 50229961,
+      "bytes": 100459922,
+      "sha256": "79fc00f600efd890fbd87e7ce1c79593a2e400c34118c81e1d51d397366878cc"
+    },
+    {
+      "file": "train_0034.bin",
+      "tokens": 50391398,
+      "bytes": 100782796,
+      "sha256": "2e29fd5b64214ebb8644742c8fc13d7b24e1fdcc1658f5652b01c1743f06ea13"
+    },
+    {
+      "file": "train_0035.bin",
+      "tokens": 50525989,
+      "bytes": 101051978,
+      "sha256": "db5035c79d46a72e35f31053f6b8373c129c5af2cc35787d70ff74584a7d7668"
+    },
+    {
+      "file": "train_0036.bin",
+      "tokens": 50088558,
+      "bytes": 100177116,
+      "sha256": "b34e42d682af3b402ad19ef688efab04466de68de67dc5e41354dfa930761747"
+    },
+    {
+      "file": "train_0037.bin",
+      "tokens": 50035995,
+      "bytes": 100071990,
+      "sha256": "6802815dcf22366c653b85a262d1a7f9af17eca24edf071e9746676548e909ac"
+    },
+    {
+      "file": "train_0038.bin",
+      "tokens": 50334985,
+      "bytes": 100669970,
+      "sha256": "57df918258e0a2246d8be60fe02ef0c19bf341d745a8f1bc1fb2fb603874a7eb"
+    },
+    {
+      "file": "train_0039.bin",
+      "tokens": 50554509,
+      "bytes": 101109018,
+      "sha256": "c8e82a63b20f99d8862c16e2b4211defdd8af6fec1aed600c2fe76af9efa5fe4"
+    },
+    {
+      "file": "train_0040.bin",
+      "tokens": 50796989,
+      "bytes": 101593978,
+      "sha256": "45a0d1c9f7102d0128377521e3498b490460cbd18db41ad155277729079c52dd"
+    },
+    {
+      "file": "train_0041.bin",
+      "tokens": 50126856,
+      "bytes": 100253712,
+      "sha256": "67fefbc1d56c11cbfd5755958d659f68af88a17d97bb0805d64fe656be32fd0d"
+    },
+    {
+      "file": "train_0042.bin",
+      "tokens": 50436042,
+      "bytes": 100872084,
+      "sha256": "38cfdecbbee01e5f91874061b55c7f8bc7d95f07dad35cca04607d49794bf130"
+    },
+    {
+      "file": "train_0043.bin",
+      "tokens": 50679876,
+      "bytes": 101359752,
+      "sha256": "75883e924152eb4b7642f6c68296a5a18a1fcc0f5c221b5e20a69f5f39d14480"
+    },
+    {
+      "file": "train_0044.bin",
+      "tokens": 50805287,
+      "bytes": 101610574,
+      "sha256": "60ccf79639b5b642898a502242978774150aac95defa346b26307440dcff541d"
+    },
+    {
+      "file": "train_0045.bin",
+      "tokens": 50110366,
+      "bytes": 100220732,
+      "sha256": "a3d255959deef64b0a8ca35f2aec778f3df1be9075d21e5ba51aed2156971a02"
+    },
+    {
+      "file": "train_0046.bin",
+      "tokens": 50546487,
+      "bytes": 101092974,
+      "sha256": "48cfded6229500c9a3b3ccd3d918a5c21be49d35975786c94f6abde733a9ce7a"
+    },
+    {
+      "file": "train_0047.bin",
+      "tokens": 50351337,
+      "bytes": 100702674,
+      "sha256": "4cc4cb014621ced8bc1ee94afafccbc581d97aed52464e2a14cbd5d618e7d96e"
+    },
+    {
+      "file": "train_0048.bin",
+      "tokens": 50643040,
+      "bytes": 101286080,
+      "sha256": "80181e15d0f030e4879d7a17ddfeac4095eefa047b26651eb74149b60722ba43"
+    },
+    {
+      "file": "train_0049.bin",
+      "tokens": 50833121,
+      "bytes": 101666242,
+      "sha256": "2aac9e2a06b879a16e8d6cb7e38ddbd1af4ef26c8faa6feba5d45e85d3c470b4"
+    },
+    {
+      "file": "train_0050.bin",
+      "tokens": 50743738,
+      "bytes": 101487476,
+      "sha256": "4db6d15108675a46b595f3d21b69e0ae3c7ed70f325e5840fd81504031a2bec4"
+    },
+    {
+      "file": "train_0051.bin",
+      "tokens": 50581942,
+      "bytes": 101163884,
+      "sha256": "068fc0b58e64c7b8abb5ecf48954732f6b005a0d034bea2c2285b676c4cbf830"
+    },
+    {
+      "file": "train_0052.bin",
+      "tokens": 50462617,
+      "bytes": 100925234,
+      "sha256": "1b41875830ff55e8a99ab82b86cafffbaaff9fc865f85de484ef0defcecd899d"
+    },
+    {
+      "file": "train_0053.bin",
+      "tokens": 50608646,
+      "bytes": 101217292,
+      "sha256": "57c8f1b1821ccb034e5c2b40f4ecc562162d14a3d5ab453796400eb5dccf9427"
+    },
+    {
+      "file": "train_0054.bin",
+      "tokens": 50089227,
+      "bytes": 100178454,
+      "sha256": "ea0b442c9df6b661d8c0a363bbbf2a260e6641b4b62d10be07d665eb04fca09b"
+    },
+    {
+      "file": "train_0055.bin",
+      "tokens": 50398446,
+      "bytes": 100796892,
+      "sha256": "1d5a5b391735b095945ade1185b74cc1cd8ef7d49f7f7411a0bb494bd3192815"
+    },
+    {
+      "file": "train_0056.bin",
+      "tokens": 50482917,
+      "bytes": 100965834,
+      "sha256": "8968ded8c08e00495b8a92f5d44d50b671b9a5c642463b7ca9a7f672f6b6b4b3"
+    },
+    {
+      "file": "train_0057.bin",
+      "tokens": 50547794,
+      "bytes": 101095588,
+      "sha256": "16a5a9facc2bd4053abee75693242980b312cb570fa66c5af2f2592ae5ab332c"
+    },
+    {
+      "file": "train_0058.bin",
+      "tokens": 50657441,
+      "bytes": 101314882,
+      "sha256": "ede96a09e5c7324610be1921f0c96d365d1690a98dc3fd7a05784eddbea7a7ca"
+    },
+    {
+      "file": "train_0059.bin",
+      "tokens": 50430946,
+      "bytes": 100861892,
+      "sha256": "338cf5a50c1e56660fe685462604e9888ec850285388765a317939058073edf0"
+    },
+    {
+      "file": "train_0060.bin",
+      "tokens": 50440525,
+      "bytes": 100881050,
+      "sha256": "516c9a391d5e15d16bb75d5936762428189f83b15db45948a7ff9fe83c59b5f7"
+    },
+    {
+      "file": "train_0061.bin",
+      "tokens": 50139897,
+      "bytes": 100279794,
+      "sha256": "22e22e1ebd06a5972835f4e8a703a6745aef5e1c516205c49be40ae839cea789"
+    },
+    {
+      "file": "train_0062.bin",
+      "tokens": 50467995,
+      "bytes": 100935990,
+      "sha256": "a34d6554de0deea4c1f3f4cb8fa02292fbf8ff58751226d00e095bc87d03288b"
+    },
+    {
+      "file": "train_0063.bin",
+      "tokens": 50652035,
+      "bytes": 101304070,
+      "sha256": "f79bbd4ee5606c59d04c63f9feeb84f68e419668a429f7439b3620153fc7e06e"
+    },
+    {
+      "file": "train_0064.bin",
+      "tokens": 50615255,
+      "bytes": 101230510,
+      "sha256": "6b900fd1bb2a1d96eca80b83ad423bf93ce0e294515ac3a43850cd5da71bc435"
+    },
+    {
+      "file": "train_0065.bin",
+      "tokens": 50190690,
+      "bytes": 100381380,
+      "sha256": "76bbf76e720e9144391085733f576ae76227f2ebb89713a0760ee42222ff25af"
+    },
+    {
+      "file": "train_0066.bin",
+      "tokens": 50293271,
+      "bytes": 100586542,
+      "sha256": "f5ecc732882f6496752476e280e504bf45d68e83c5ce3feb05f0ed5bf41fd130"
+    },
+    {
+      "file": "train_0067.bin",
+      "tokens": 50521652,
+      "bytes": 101043304,
+      "sha256": "3efd7bd03287e14ca935f3cb6a725fbac364aa16bd62955cde28a04a42a59f80"
+    },
+    {
+      "file": "train_0068.bin",
+      "tokens": 50064930,
+      "bytes": 100129860,
+      "sha256": "6467e409e58b2e491bc03fd7615df68a36b2feab766e6bcffc50f0acf49dca22"
+    },
+    {
+      "file": "train_0069.bin",
+      "tokens": 50702070,
+      "bytes": 101404140,
+      "sha256": "3c143ff90c4938b01e3168a75153d391b9899a42c038428e7f12b51d58c8729d"
+    },
+    {
+      "file": "train_0070.bin",
+      "tokens": 51129378,
+      "bytes": 102258756,
+      "sha256": "bdafbec080c04fc9ad2994501b73a7e790baefbdd702fb3a358c0e5813dd2e7c"
+    },
+    {
+      "file": "train_0071.bin",
+      "tokens": 50998648,
+      "bytes": 101997296,
+      "sha256": "27acf98c91cac3af6e46a59ac10ac3caee1622a00a2ff78b34b8c3ee10840863"
+    },
+    {
+      "file": "train_0072.bin",
+      "tokens": 50564562,
+      "bytes": 101129124,
+      "sha256": "f3654e9757fb8ac039375b844a43562abac125a73464e7994bf7632ed1904403"
+    },
+    {
+      "file": "train_0073.bin",
+      "tokens": 50624495,
+      "bytes": 101248990,
+      "sha256": "c614f00b857c6204484e1f683784baac643fb23accdf55951071a2176716246f"
+    },
+    {
+      "file": "train_0074.bin",
+      "tokens": 2363057,
+      "bytes": 4726114,
+      "sha256": "4e37dca87dbcdcb035d52f48e517484296a99e397f28e37b5eb7a127c82372dc"
+    }
+  ]
+}

@@ -2,9 +2,10 @@
 
 | Environment | Current use | Evidence boundary |
 | --- | --- | --- |
-| Local MacBook Pro, M4, 16 GB | PyTorch defines the decoder and checkpoint format. MLX trains on Metal. Use the Mac for development, public-data trials and private writer evaluation. | The [paired trial](status/2026-11-28-handover.md) completed and both final checkpoints reloaded. Local testing has no preset run limit. |
+| Local MacBook Pro, M4, 16 GB | PyTorch (`ModernDecoder`, MPS BF16 + gradient checkpointing) and MLX. Used for Step 9 private WhatsApp post-training, local evaluation, and serving the FastAPI + Next.js playground. | Step 9 v3 (`pilot-mixed-v2`, 738 updates, 2 epochs) completed in `4,618.4 s` (`3,649.9 MiB` peak MPS). Local testing has no preset run limit. |
 | Google Colab | Short CUDA rehearsal using fictional examples in the [portable notebook](../notebooks/colab_byte_rehearsal.ipynb). | Notebook training and generation were exercised locally on CPU. A Colab GPU result is still pending. |
-| RunPod | Candidate for a sustained public-data pilot on one CUDA GPU, targeting an L4 or comparable device. | GPU throughput, cost and persistent checkpoint recovery still need a measured run. |
+| RunPod (`1× NVIDIA L40S 48 GB`) | Step 8 4.0B-token Spanish scratch pretraining (`runpod-176m-4b-es-v1`) and candidate for public mid-training. | Measured `66,819.4 tok/s`, `$4.573/B` tokens (`$1.10/hr`), `17.52 h` train / `~$19.67`. **~$35** remains in RunPod for optional public mid-training from frozen 4B weights. |
+| Codex CLI (`gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`) | Personal fact extraction from Obsidian + `12_Notion/`, NO-RAG synthetic scenario generation, 100% review, and blinded evaluation. | Completed `persona-synth-v2` (500 scenarios, 93.6% Terra yield) and 4-way blinded judge (`37` dev prompts). Live Notion MCP requires `codex mcp login notion`. |
 
 ## Start on the Mac
 
@@ -17,6 +18,14 @@ To verify both saved checkpoints on this machine, the following command reloads 
 ```sh
 PYTHONPATH="$HOME/.cache/uv/archive-v0/vElkNI_k1_3yA3pO" .venv/bin/python scripts/verify_paired_tokenizers.py outputs/reports/paired-tokenizers-ix5mv8r7/results.json
 ```
+
+For Step 8/9 `byte_bpe_8k_v2` scripts and `train_step9_v3.py`, supply the cached `tokenizers` wheel via `PYTHONPATH` (and run outside Seatbelt if MPS device access is blocked):
+
+```sh
+PYTHONPATH="$HOME/.cache/uv/archive-v0/vElkNI_k1_3yA3pO" .venv/bin/python scripts/preprocess_step9_pilot_v3.py
+```
+
+For the local web playground and FastAPI backend, see [`web/README_DEPLOY.md`](../web/README_DEPLOY.md) and [`scripts/serve_reply_api.py`](../scripts/serve_reply_api.py).
 
 ## Public corpus on a fresh checkout
 
