@@ -107,6 +107,43 @@ class CausalSelfAttention(nn.Module):
         merged = attended.transpose(1, 2).contiguous().view(batch, seq_len, width)
         return self.o_proj(merged)
 
+    def forward_cached(
+        self,
+        x: torch.Tensor,
+        cos: torch.Tensor,
+        sin: torch.Tensor,
+        past_kv: tuple[torch.Tensor, torch.Tensor] | None = None,
+    ) -> tuple[torch.Tensor, tuple[torch.Tensor, torch.Tensor]]:
+        """Incremental attention step using cached `(key, value)` tensors."""
+        batch, seq_len, width = x.shape
+        qkv = self.qkv_proj(x)
+        q, k, v = qkv.split(width, dim=-1)
+        q = q.view(batch, seq_len, self.heads, self.head_dim).transpose(1, 2)
+        k = k.view(batch, seq_len, self.heads, self.head_dim).transpose(1, 2)
+        v = v.view(batch, seq_len, self.heads, self.head_dim).transpose(1, 2)
+
+        q = apply_rope(q, cos, sin)
+        k = apply_rope(k, cos, sin)
+
+        if past_kv is None:
+            attended = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+            present_kv = (k, v)
+        else:
+            past_len = past_kv[0].size(2)
+            k = torch.cat((past_kv[0], k), dim=2)
+            v = torch.cat((past_kv[1], v), dim=2)
+            present_kv = (k, v)
+            if seq_len == 1:
+                attended = F.scaled_dot_product_attention(q, k, v, is_causal=False)
+            else:
+                q_pos = torch.arange(past_len, past_len + seq_len, device=x.device).unsqueeze(1)
+                k_pos = torch.arange(past_len + seq_len, device=x.device).unsqueeze(0)
+                mask = k_pos <= q_pos
+                attended = F.scaled_dot_product_attention(q, k, v, attn_mask=mask, is_causal=False)
+
+        merged = attended.transpose(1, 2).contiguous().view(batch, seq_len, width)
+        return self.o_proj(merged), present_kv
+
 
 class SwiGLUMLP(nn.Module):
     def __init__(self, cfg: ModernDecoderConfig) -> None:
@@ -132,6 +169,19 @@ class DecoderBlock(nn.Module):
         x = x + self.attn(self.norm1(x), cos, sin)
         x = x + self.mlp(self.norm2(x))
         return x
+
+    def forward_cached(
+        self,
+        x: torch.Tensor,
+        cos: torch.Tensor,
+        sin: torch.Tensor,
+        past_kv: tuple[torch.Tensor, torch.Tensor] | None = None,
+    ) -> tuple[torch.Tensor, tuple[torch.Tensor, torch.Tensor]]:
+        """Incremental decoder block forward pass returning updated KV tensors."""
+        attn_out, present_kv = self.attn.forward_cached(self.norm1(x), cos, sin, past_kv=past_kv)
+        x = x + attn_out
+        x = x + self.mlp(self.norm2(x))
+        return x, present_kv
 
 
 class ModernDecoder(nn.Module):
@@ -219,3 +269,32 @@ class ModernDecoder(nn.Module):
             ignore_index=-100,
         )
         return logits, loss
+
+    def forward_cached(
+        self,
+        ids: torch.Tensor,
+        past_kvs: list[tuple[torch.Tensor, torch.Tensor]] | None = None,
+    ) -> tuple[torch.Tensor, list[tuple[torch.Tensor, torch.Tensor]]]:
+        """Incremental forward pass with KV caching for fast autoregressive decoding."""
+        if past_kvs is not None and len(past_kvs) != len(self.blocks):
+            raise ValueError(f"Expected {len(self.blocks)} KV cache entries, got {len(past_kvs)}")
+        past_len = 0 if past_kvs is None else past_kvs[0][0].size(2)
+        seq_len = ids.size(1)
+        if past_len + seq_len > self.cfg.context:
+            raise ValueError(
+                f"Sequence length {past_len + seq_len} exceeds model context {self.cfg.context}"
+            )
+
+        x = self.token(ids)
+        cos = self.rope_cos[:, :, past_len : past_len + seq_len, :]
+        sin = self.rope_sin[:, :, past_len : past_len + seq_len, :]
+
+        new_kvs: list[tuple[torch.Tensor, torch.Tensor]] = []
+        for idx, block in enumerate(self.blocks):
+            past_kv = None if past_kvs is None else past_kvs[idx]
+            x, present_kv = block.forward_cached(x, cos, sin, past_kv=past_kv)
+            new_kvs.append(present_kv)
+
+        x = self.norm(x)
+        logits = self.lm_head(x)
+        return logits, new_kvs

@@ -1,363 +1,1093 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import { useConnection } from "@/components/Navbar";
-import { postChat, postCompare } from "@/lib/api";
-import type { ChatTurn, ChatResponse } from "@/types/api";
 
-const prompts = [
-  "Hola, ¿quién eres?",
-  "¿Cuál es tu sueño?",
-  "¿A qué te dedicas?",
-  "¿Qué haces normalmente los fines de semana?",
-  "¿Qué música te gusta escuchar?",
-  "¿Nos vemos este sábado para caminar?",
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useConnection } from "@/components/Navbar";
+import { UnauthorizedError, postChat, postCompare } from "@/lib/api";
+import type { ChatResponse, ChatTurn, ModelInfo } from "@/types/api";
+import {
+  ArrowRightIcon,
+  CheckIcon,
+  ChevronIcon,
+  CpuIcon,
+  LayersIcon,
+  PlusIcon,
+  RefreshIcon,
+  SendIcon,
+  SlidersIcon,
+  SparklesIcon,
+  XIcon,
+} from "@/components/Icons";
+
+type ProbeCard = {
+  category: string;
+  text: string;
+};
+
+const SPANISH_PROBES: ProbeCard[] = [
+  { category: "Identity · No-RAG", text: "Hola, ¿quién eres?" },
+  { category: "Goals · No-RAG", text: "¿Cuál es tu sueño?" },
+  {
+    category: "Daily Life",
+    text: "¿Qué haces normalmente los fines de semana?",
+  },
+  {
+    category: "Plans · Multi-turn",
+    text: "¿Nos vemos este sábado para caminar?",
+  },
+  { category: "Casual MX", text: "Oye qué onda, cómo te fue hoy?" },
+  { category: "Preferences", text: "¿Qué música te gusta escuchar?" },
 ];
-type Exchange = { contact: ChatTurn; replies: ChatResponse[]; chosen: string };
-function Slider({
+
+const TEMPERATURE_PRESETS = [
+  { label: "Focused", value: 0.4 },
+  { label: "Balanced", value: 0.7 },
+  { label: "Expressive", value: 0.95 },
+];
+
+type Exchange = {
+  contact: ChatTurn;
+  replies: ChatResponse[];
+  chosen: string;
+};
+
+function inferStageBadge(model: ModelInfo): string | null {
+  if (model.stage && model.stage.trim()) return model.stage.trim();
+  const id = model.model_id.toLowerCase();
+  if (id.includes("final")) return "Final";
+  if (id.includes("dpo") || id.includes("simpo") || id.includes("pref")) {
+    return "Preference";
+  }
+  if (id.includes("sft") || id.includes("mixed")) return "SFT";
+  if (id.includes("mid")) return "Mid-Train";
+  if (id.includes("base")) return "Base";
+  return null;
+}
+
+function SliderControl({
   label,
   value,
+  displayValue,
   min,
   max,
   step,
-  change,
+  onChange,
 }: {
   label: string;
   value: number;
+  displayValue?: string;
   min: number;
   max: number;
   step: number;
-  change: (n: number) => void;
+  onChange: (next: number) => void;
 }) {
   return (
-    <label>
-      {label}
-      <output>{value}</output>
+    <label className="block space-y-1.5">
+      <div className="flex items-center justify-between text-xs">
+        <span className="font-medium text-[var(--ink)]">{label}</span>
+        <output className="font-mono text-[11px] tabular-nums text-[var(--olive-ink)] bg-[var(--bg-olive-wash)] border border-[var(--olive-border)] px-1.5 py-0.5 rounded">
+          {displayValue ?? value}
+        </output>
+      </div>
       <input
         type="range"
+        className="olive-range"
         value={value}
         min={min}
         max={max}
         step={step}
-        onChange={(e) => change(+e.target.value)}
+        onChange={(e) => onChange(Number(e.target.value))}
       />
     </label>
   );
 }
+
 export default function Playground() {
-  const { base, health, configure } = useConnection();
+  const { base, token, health, configure, onUnauthorized } = useConnection();
+
   const [history, setHistory] = useState<Exchange[]>([]);
-  const [draft, setDraft] = useState(""),
-    [chips, setChips] = useState<string[]>([]);
-  const [model, setModel] = useState("mixed_v1"),
-    [compare, setCompare] = useState(false);
-  const [temp, setTemp] = useState(0.7),
-    [top, setTop] = useState(0.9),
-    [tokens, setTokens] = useState(128);
-  const [intent, setIntent] = useState(""),
-    [facts, setFacts] = useState(""),
-    [local, setLocal] = useState(false);
-  const [open, setOpen] = useState(false),
-    [error, setError] = useState("");
+  const [draft, setDraft] = useState("");
+  const [chips, setChips] = useState<string[]>([]);
+
+  const [compare, setCompare] = useState(false);
+  const [selectedModel, setSelectedModel] = useState("");
+  const [compareModels, setCompareModels] = useState<string[]>([]);
+
+  const [temperature, setTemperature] = useState(0.7);
+  const [topP, setTopP] = useState(0.9);
+  const [maxTokens, setMaxTokens] = useState(128);
+  const [seedInput, setSeedInput] = useState("");
+
+  const [intent, setIntent] = useState("");
+  const [facts, setFacts] = useState("");
+  const [useLocalFacts, setUseLocalFacts] = useState(false);
+
+  const [controlsOpen, setControlsOpen] = useState(true);
+  const [error, setError] = useState("");
   const [pending, setPending] = useState<ChatTurn | null>(null);
-  const bottom = useRef<HTMLDivElement>(null);
+
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
-    if (history.length || pending)
-      bottom.current?.scrollIntoView({ block: "nearest" });
-  }, [history, pending]);
-  const available = health?.models.filter((m) => m.available) || [];
-  const selected = available.some((m) => m.model_id === model)
-    ? model
-    : available[0]?.model_id;
-  function add() {
-    if (draft.trim() && chips.length < 4) {
-      setChips([...chips, draft.trim()]);
-      setDraft("");
+    if (typeof window !== "undefined") {
+      setControlsOpen(window.innerWidth >= 1024);
     }
+  }, []);
+
+  useEffect(() => {
+    if (history.length || pending) {
+      bottomRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }, [history, pending]);
+
+  const allModels = useMemo(() => health?.models ?? [], [health]);
+  const availableModels = useMemo(
+    () => allModels.filter((m) => m.available),
+    [allModels],
+  );
+  const modelMap = useMemo(() => {
+    const map = new Map<string, ModelInfo>();
+    for (const m of allModels) map.set(m.model_id, m);
+    return map;
+  }, [allModels]);
+
+  useEffect(() => {
+    if (!availableModels.length) return;
+    setSelectedModel((prev) => {
+      if (prev && availableModels.some((m) => m.model_id === prev)) {
+        return prev;
+      }
+      if (
+        health?.default_model &&
+        availableModels.some((m) => m.model_id === health.default_model)
+      ) {
+        return health.default_model;
+      }
+      return availableModels[0].model_id;
+    });
+
+    setCompareModels((prev) => {
+      const valid = prev.filter((id) =>
+        availableModels.some((m) => m.model_id === id),
+      );
+      if (valid.length > 0) return valid;
+      return availableModels.slice(0, 4).map((m) => m.model_id);
+    });
+  }, [availableModels, health?.default_model]);
+
+  const activeSingleId =
+    availableModels.find((m) => m.model_id === selectedModel)?.model_id ??
+    availableModels[0]?.model_id ??
+    "";
+
+  const activeCompareIds = compareModels.filter((id) =>
+    availableModels.some((m) => m.model_id === id),
+  );
+
+  const activeSingleInfo = activeSingleId
+    ? modelMap.get(activeSingleId)
+    : undefined;
+
+  function toggleCompareModel(modelId: string) {
+    setCompareModels((prev) => {
+      const exists = prev.includes(modelId);
+      if (exists) {
+        if (prev.length <= 1) return prev;
+        return prev.filter((id) => id !== modelId);
+      }
+      return [...prev, modelId];
+    });
   }
-  async function send() {
+
+  function addBubble() {
+    const text = draft.trim();
+    if (!text || chips.length >= 4) return;
+    setChips((prev) => [...prev, text]);
+    setDraft("");
+    composerRef.current?.focus();
+  }
+
+  function clearConversation() {
+    setHistory([]);
+    setChips([]);
+    setDraft("");
+    setError("");
+  }
+
+  function applyProbe(text: string) {
+    if (chips.length >= 4) return;
+    setDraft(text);
+    composerRef.current?.focus();
+  }
+
+  async function sendTurn() {
     const bubbles = [...chips, ...(draft.trim() ? [draft.trim()] : [])];
-    if (!bubbles.length || bubbles.length > 4 || pending || !selected) return;
+    if (!bubbles.length || bubbles.length > 4 || pending) return;
+    if (!compare && !activeSingleId) return;
+    if (compare && activeCompareIds.length === 0) return;
+
+    const trimmedSeed = seedInput.trim();
+    let parsedSeed: number | undefined;
+    if (trimmedSeed !== "") {
+      const n = Number(trimmedSeed);
+      if (!Number.isInteger(n) || n < 0) {
+        setError("Seed must be a non-negative whole number, or left blank.");
+        return;
+      }
+      parsedSeed = n;
+    }
+
     const contact: ChatTurn = { role: "CONTACT", bubbles };
-    const turns = history
-      .flatMap(({ contact, replies, chosen }): ChatTurn[] => [
-        contact,
-        {
-          role: "WRITER",
-          bubbles: replies.find((r) => r.model_id === chosen)!.reply_bubbles,
-        },
-      ])
+    const turns: ChatTurn[] = history
+      .flatMap(({ contact: pastContact, replies, chosen }): ChatTurn[] => {
+        const picked =
+          replies.find((r) => r.model_id === chosen) ?? replies[0];
+        const cleanWriter = (picked?.reply_bubbles ?? [])
+          .map((b) => b.trim())
+          .filter(Boolean);
+        if (!cleanWriter.length) {
+          return [pastContact];
+        }
+        const boundedWriter =
+          cleanWriter.length <= 12
+            ? cleanWriter
+            : [...cleanWriter.slice(0, 11), cleanWriter.slice(11).join("\n")];
+        return [
+          pastContact,
+          {
+            role: "WRITER",
+            bubbles: boundedWriter,
+          },
+        ];
+      })
       .concat(contact);
-    const req = {
+
+    const baseReq = {
       turns,
-      temperature: temp,
-      top_p: top,
-      max_new_tokens: tokens,
+      temperature,
+      top_p: topP,
+      max_new_tokens: maxTokens,
+      ...(parsedSeed !== undefined ? { seed: parsedSeed } : {}),
       intent,
       facts,
-      include_local_facts: !!health?.local_facts_enabled && local,
+      include_local_facts: !!health?.local_facts_enabled && useLocalFacts,
     };
+
     setPending(contact);
     setError("");
+
     try {
       const replies = compare
         ? (
-            await postCompare(base, {
-              ...req,
-              model_ids: available.map((m) => m.model_id),
-            })
+            await postCompare(
+              base,
+              {
+                ...baseReq,
+                model_ids: activeCompareIds,
+              },
+              token,
+            )
           ).results
-        : [await postChat(base, { ...req, model_id: selected })];
-      if (!replies.length) throw new Error("Server returned no replies.");
-      setHistory([
-        ...history,
+        : [
+            await postChat(
+              base,
+              {
+                ...baseReq,
+                model_id: activeSingleId,
+              },
+              token,
+            ),
+          ];
+
+      if (!replies.length) {
+        throw new Error("Inference server returned no replies.");
+      }
+
+      const defaultChosen =
+        replies.find((r) => r.model_id === activeSingleId)?.model_id ??
+        replies[0].model_id;
+
+      setHistory((prev) => [
+        ...prev,
         {
           contact,
           replies,
-          chosen: (replies.find((r) => r.model_id === selected) || replies[0])
-            .model_id,
+          chosen: defaultChosen,
         },
       ]);
       setChips([]);
       setDraft("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Inference failed.");
+    } catch (err) {
+      if (err instanceof UnauthorizedError) {
+        if (err.source === "proxy") {
+          onUnauthorized("proxy");
+          return;
+        }
+        setError(
+          `Backend rejected credentials: ${err.message}. Check your endpoint X-API-Key or server token.`,
+        );
+        return;
+      }
+      setError(err instanceof Error ? err.message : "Inference failed.");
     } finally {
       setPending(null);
     }
   }
+
+  const canSend =
+    !pending &&
+    (chips.length > 0 || draft.trim().length > 0) &&
+    (compare ? activeCompareIds.length > 0 : Boolean(activeSingleId));
+
   return (
-    <main>
-      <div className="title">
-        <h1>Chat Playground</h1>
-        <button
-          aria-expanded={open}
-          aria-controls="controls"
-          onClick={() => setOpen(!open)}
-        >
-          Model controls
-        </button>
-      </div>
-      {!health && (
-        <div className="notice">
-          Inference server offline.{" "}
-          <button onClick={configure}>Configure endpoint</button>
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+      {/* Compact Hero Header Strip */}
+      <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-[var(--border)]">
+        <div className="space-y-1.5 max-w-2xl">
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--ink-subtle)]">
+            Interactive Evaluation · No-RAG Spanish Decoder
+          </p>
+          <h1 className="font-serif text-3xl sm:text-4xl font-medium tracking-tight text-[var(--ink)]">
+            Conversational Playground
+          </h1>
+          <p className="text-sm text-[var(--ink-muted)] leading-relaxed">
+            Evaluate multi-bubble Mexican Spanish replies from our 176.2M-parameter
+            Transformer trained from scratch — without Retrieval-Augmented
+            Generation.
+          </p>
         </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div
+            role="group"
+            aria-label="Evaluation mode"
+            className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--bg-recessed)] p-1"
+          >
+            <button
+              type="button"
+              onClick={() => setCompare(false)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
+                !compare
+                  ? "bg-[var(--olive)] text-white shadow-xs"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              }`}
+            >
+              Single Model
+            </button>
+            <button
+              type="button"
+              onClick={() => setCompare(true)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
+                compare
+                  ? "bg-[var(--olive)] text-white shadow-xs"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              }`}
+            >
+              Compare Checkpoints
+            </button>
+          </div>
+
+          <button
+            type="button"
+            aria-expanded={controlsOpen}
+            aria-controls="playground-controls"
+            onClick={() => setControlsOpen((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] shadow-2xs transition cursor-pointer"
+          >
+            <SlidersIcon className="w-3.5 h-3.5 text-[var(--olive)]" />
+            <span>Controls</span>
+          </button>
+        </div>
+      </section>
+
+      {/* Offline Guidance Banner */}
+      {!health && (
+        <section
+          aria-label="Inference server status"
+          className="rounded-2xl border border-[var(--amber-border)] bg-[var(--amber-bg)] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-[var(--amber-ink)]" />
+              <h2 className="text-sm font-semibold text-[var(--amber-ink)]">
+                Inference backend is currently offline or starting up
+              </h2>
+            </div>
+            <p className="text-xs leading-relaxed text-[var(--amber-ink)]/90 max-w-2xl">
+              If this deployment points to a serverless GPU worker, a cold start
+              can take a moment, or your local FastAPI server may be stopped.
+              You can configure a custom endpoint or inspect the full research
+              results while the worker warms up.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={configure}
+              className="rounded-xl border border-[var(--amber-border)] bg-[var(--bg-surface)] hover:bg-white px-3.5 py-2 text-xs font-medium text-[var(--ink)] transition cursor-pointer"
+            >
+              Configure Endpoint
+            </button>
+            <Link
+              href="/architecture"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--olive)] hover:bg-[var(--olive-deep)] px-3.5 py-2 text-xs font-medium text-white transition"
+            >
+              <span>Explore Architecture &amp; Benchmarks</span>
+              <ArrowRightIcon className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        </section>
       )}
-      <div className={open ? "workspace expanded" : "workspace"}>
-        {open && (
-          <aside id="controls">
-            <fieldset disabled={!!pending}>
-              <legend>Generation settings</legend>
-              <label>
-                Mode
-                <select
-                  value={compare ? "compare" : "single"}
-                  onChange={(e) => setCompare(e.target.value === "compare")}
-                >
-                  <option value="single">Single Chat</option>
-                  <option value="compare">Compare All Models</option>
-                </select>
-              </label>
-              <label>
-                Model
-                <select
-                  disabled={compare}
-                  value={selected || ""}
-                  onChange={(e) => setModel(e.target.value)}
-                >
-                  {!selected && <option value="">No available models</option>}
-                  {health?.models.map((m) => (
-                    <option
-                      key={m.model_id}
-                      value={m.model_id}
-                      disabled={!m.available}
-                    >
-                      {m.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <Slider
-                label="Temperature"
-                value={temp}
-                min={0.05}
-                max={1.5}
-                step={0.05}
-                change={setTemp}
-              />
-              <Slider
-                label="Top-p"
-                value={top}
-                min={0.1}
-                max={1}
-                step={0.01}
-                change={setTop}
-              />
-              <Slider
-                label="Max tokens"
-                value={tokens}
-                min={16}
-                max={256}
-                step={1}
-                change={setTokens}
-              />
-              <label>
-                Intent &lt;INTENT&gt;
-                <input
-                  value={intent}
-                  onChange={(e) => setIntent(e.target.value)}
+
+      {/* Workspace */}
+      <div
+        className={`grid gap-6 items-start ${
+          controlsOpen ? "lg:grid-cols-[310px_minmax(0,1fr)]" : "grid-cols-1"
+        }`}
+      >
+        {/* Left Controls Rail */}
+        {controlsOpen && (
+          <aside
+            id="playground-controls"
+            className="rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-5 shadow-2xs space-y-6"
+          >
+            <fieldset disabled={!!pending} className="space-y-6 min-w-0">
+              {/* Model Selection */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--ink-subtle)]">
+                    {compare ? "Checkpoints to Compare" : "Active Checkpoint"}
+                  </h2>
+                  {availableModels.length > 0 && (
+                    <span className="font-mono text-[11px] text-[var(--ink-muted)]">
+                      {compare
+                        ? `${activeCompareIds.length}/${availableModels.length} selected`
+                        : `${availableModels.length} ready`}
+                    </span>
+                  )}
+                </div>
+
+                {!allModels.length ? (
+                  <div className="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-recessed)]/50 p-3.5 text-xs text-[var(--ink-muted)]">
+                    Connect to an inference server to list available model
+                    checkpoints.
+                  </div>
+                ) : !compare ? (
+                  <div role="radiogroup" className="space-y-2">
+                    {allModels.map((m) => {
+                      const isSelected = m.model_id === activeSingleId;
+                      const stage = inferStageBadge(m);
+                      return (
+                        <button
+                          key={m.model_id}
+                          type="button"
+                          role="radio"
+                          aria-checked={isSelected}
+                          disabled={!m.available}
+                          onClick={() => setSelectedModel(m.model_id)}
+                          className={`w-full text-left rounded-xl border p-3 transition ${
+                            !m.available
+                              ? "border-[var(--border)] bg-[var(--bg-recessed)]/40 opacity-55 cursor-not-allowed"
+                              : isSelected
+                                ? "border-[var(--olive)] bg-[var(--bg-olive-wash)]/75 shadow-2xs cursor-pointer"
+                                : "border-[var(--border)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] cursor-pointer"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-xs font-semibold text-[var(--ink)] leading-snug">
+                              {m.label}
+                            </span>
+                            {stage && (
+                              <span
+                                className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] font-medium border ${
+                                  isSelected
+                                    ? "border-[var(--olive-border)] bg-[var(--bg-surface)] text-[var(--olive-ink)]"
+                                    : "border-[var(--border)] bg-[var(--bg-recessed)] text-[var(--ink-muted)]"
+                                }`}
+                              >
+                                {stage}
+                              </span>
+                            )}
+                          </div>
+                          {m.description && (
+                            <p className="mt-1 text-[11px] leading-relaxed text-[var(--ink-muted)]">
+                              {m.description}
+                            </p>
+                          )}
+                          <div className="mt-2 flex items-center justify-between gap-2 font-mono text-[10px] text-[var(--ink-subtle)]">
+                            <span className="truncate">{m.model_id}</span>
+                            {m.sha256_short ? (
+                              <span className="rounded bg-[var(--bg-recessed)] px-1.5 py-0.5 text-[var(--ink-muted)]">
+                                {m.sha256_short}
+                              </span>
+                            ) : (
+                              !m.available && <span>Unavailable</span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {allModels.map((m) => {
+                      const checked = activeCompareIds.includes(m.model_id);
+                      const isOnlyChecked =
+                        checked && activeCompareIds.length <= 1;
+                      const stage = inferStageBadge(m);
+                      return (
+                        <label
+                          key={m.model_id}
+                          className={`flex items-start gap-2.5 rounded-xl border p-3 transition ${
+                            !m.available
+                              ? "border-[var(--border)] bg-[var(--bg-recessed)]/40 opacity-55 cursor-not-allowed"
+                              : checked
+                                ? "border-[var(--olive)] bg-[var(--bg-olive-wash)]/70 cursor-pointer"
+                                : "border-[var(--border)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] cursor-pointer"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={!m.available || isOnlyChecked}
+                            onChange={() => toggleCompareModel(m.model_id)}
+                            className="mt-0.5 h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--olive)]"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-[var(--ink)] truncate">
+                                {m.label}
+                              </span>
+                              {stage && (
+                                <span className="shrink-0 rounded-full border border-[var(--border)] bg-[var(--bg-recessed)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-muted)]">
+                                  {stage}
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-1 flex items-center justify-between gap-2 font-mono text-[10px] text-[var(--ink-subtle)]">
+                              <span className="truncate">{m.model_id}</span>
+                              {m.sha256_short && <span>{m.sha256_short}</span>}
+                            </div>
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Sampling & Decoding */}
+              <div className="pt-5 border-t border-[var(--border)] space-y-4">
+                <h2 className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--ink-subtle)]">
+                  Sampling &amp; Decoding
+                </h2>
+
+                <div className="grid grid-cols-3 gap-1.5">
+                  {TEMPERATURE_PRESETS.map((preset) => {
+                    const active = Math.abs(temperature - preset.value) < 0.001;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => setTemperature(preset.value)}
+                        className={`rounded-lg border px-2 py-1.5 text-[11px] font-medium transition cursor-pointer ${
+                          active
+                            ? "border-[var(--olive)] bg-[var(--bg-olive-wash)] text-[var(--olive-ink)]"
+                            : "border-[var(--border)] bg-[var(--bg-canvas)]/70 text-[var(--ink-muted)] hover:text-[var(--ink)] hover:border-[var(--border-strong)]"
+                        }`}
+                      >
+                        {preset.label} ({preset.value})
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <SliderControl
+                  label="Temperature"
+                  value={temperature}
+                  displayValue={temperature.toFixed(2)}
+                  min={0.05}
+                  max={1.5}
+                  step={0.05}
+                  onChange={setTemperature}
                 />
-              </label>
-              <label>
-                Custom facts &lt;FACTS&gt;
-                <textarea
-                  value={facts}
-                  onChange={(e) => setFacts(e.target.value)}
+
+                <SliderControl
+                  label="Top-p"
+                  value={topP}
+                  displayValue={topP.toFixed(2)}
+                  min={0.1}
+                  max={1.0}
+                  step={0.01}
+                  onChange={setTopP}
                 />
-              </label>
-              {health?.local_facts_enabled && (
-                <label>
+
+                <SliderControl
+                  label="Max tokens"
+                  value={maxTokens}
+                  min={16}
+                  max={256}
+                  step={1}
+                  onChange={setMaxTokens}
+                />
+
+                <div>
+                  <label
+                    htmlFor="rt-seed-input"
+                    className="flex items-center justify-between text-xs font-medium text-[var(--ink)] mb-1.5"
+                  >
+                    <span>Seed</span>
+                    <span className="font-normal text-[var(--ink-subtle)]">
+                      Optional
+                    </span>
+                  </label>
                   <input
-                    type="checkbox"
-                    checked={local}
-                    onChange={(e) => setLocal(e.target.checked)}
-                  />{" "}
-                  Use server local profile &lt;FACTS&gt;
-                </label>
-              )}
-              <button
-                onClick={() => {
-                  setHistory([]);
-                  setDraft("");
-                  setChips([]);
-                  setError("");
-                }}
-              >
-                Clear Chat
-              </button>
+                    id="rt-seed-input"
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={seedInput}
+                    onChange={(e) => setSeedInput(e.target.value)}
+                    placeholder="Random"
+                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)]/60 px-3 py-2 font-mono text-xs text-[var(--ink)] placeholder:text-[var(--ink-subtle)] focus:outline-none focus:border-[var(--olive)] focus:ring-2 focus:ring-[var(--olive)]/20"
+                  />
+                </div>
+              </div>
+
+              {/* Collapsible Advanced Prompt Framing */}
+              <details className="pt-5 border-t border-[var(--border)] group">
+                <summary className="flex items-center justify-between cursor-pointer list-none text-xs font-medium text-[var(--ink)]">
+                  <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--ink-subtle)] group-open:text-[var(--ink)]">
+                    Advanced Prompt Framing
+                  </span>
+                  <ChevronIcon className="w-4 h-4 text-[var(--ink-subtle)] transition-transform group-open:rotate-180" />
+                </summary>
+
+                <div className="mt-3 space-y-3">
+                  <p className="text-[11px] leading-relaxed text-[var(--ink-muted)] rounded-xl border border-[var(--border)] bg-[var(--bg-recessed)]/55 p-2.5">
+                    Models are trained <strong>NO-RAG</strong>. Leave empty to
+                    test native weight recall, or supply{" "}
+                    <code className="font-mono">&lt;INTENT&gt;</code> /{" "}
+                    <code className="font-mono">&lt;FACTS&gt;</code> to probe
+                    conditioning.
+                  </p>
+
+                  <div>
+                    <label
+                      htmlFor="rt-intent-input"
+                      className="block text-xs font-medium text-[var(--ink)] mb-1"
+                    >
+                      &lt;INTENT&gt;
+                    </label>
+                    <input
+                      id="rt-intent-input"
+                      type="text"
+                      value={intent}
+                      onChange={(e) => setIntent(e.target.value)}
+                      placeholder="Optional response intent"
+                      className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)]/60 px-3 py-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-subtle)] focus:outline-none focus:border-[var(--olive)]"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="rt-facts-input"
+                      className="block text-xs font-medium text-[var(--ink)] mb-1"
+                    >
+                      &lt;FACTS&gt;
+                    </label>
+                    <textarea
+                      id="rt-facts-input"
+                      rows={3}
+                      value={facts}
+                      onChange={(e) => setFacts(e.target.value)}
+                      placeholder="Optional conditioning facts"
+                      className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)]/60 px-3 py-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-subtle)] focus:outline-none focus:border-[var(--olive)]"
+                    />
+                  </div>
+
+                  {health?.local_facts_enabled && (
+                    <label className="flex items-start gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)]/60 p-2.5 text-xs text-[var(--ink)] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={useLocalFacts}
+                        onChange={(e) => setUseLocalFacts(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded accent-[var(--olive)]"
+                      />
+                      <span>Use server local profile &lt;FACTS&gt;</span>
+                    </label>
+                  )}
+                </div>
+              </details>
+
+              <div className="pt-4 border-t border-[var(--border)]">
+                <button
+                  type="button"
+                  onClick={clearConversation}
+                  disabled={!history.length && !chips.length && !draft && !error}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)]/70 hover:border-[var(--border-strong)] hover:bg-[var(--bg-recessed)] disabled:opacity-45 disabled:cursor-not-allowed px-3.5 py-2.5 text-xs font-medium text-[var(--ink)] transition cursor-pointer"
+                >
+                  <RefreshIcon className="w-3.5 h-3.5 text-[var(--ink-muted)]" />
+                  <span>Clear Conversation</span>
+                </button>
+              </div>
             </fieldset>
           </aside>
         )}
-        <section className="panel">
-          <div className="bar">
-            <h2>Conversation</h2>
-            <span>{compare ? "Compare all models" : selected || model}</span>
+
+        {/* Main Conversation Stage Card */}
+        <section className="rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] shadow-2xs overflow-hidden flex flex-col min-w-0">
+          {/* Card Top Bar */}
+          <div className="px-5 py-3.5 border-b border-[var(--border)] bg-[var(--bg-canvas)]/55 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <CpuIcon className="w-4 h-4 text-[var(--olive)] shrink-0" />
+              <span className="text-sm font-medium text-[var(--ink)] truncate">
+                {compare
+                  ? `Comparing ${activeCompareIds.length || availableModels.length} checkpoints`
+                  : activeSingleInfo?.label ??
+                    (activeSingleId || "No model selected")}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="rounded-full border border-[var(--olive-border)] bg-[var(--bg-olive-wash)] px-2.5 py-0.5 font-mono text-[10px] font-medium text-[var(--olive-ink)]">
+                NO-RAG
+              </span>
+              <span className="rounded-full border border-[var(--border)] bg-[var(--bg-recessed)] px-2.5 py-0.5 font-mono text-[10px] font-medium text-[var(--ink-muted)]">
+                KV-Cached
+              </span>
+              {history.length > 0 && (
+                <button
+                  type="button"
+                  onClick={clearConversation}
+                  disabled={!!pending}
+                  className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)] transition cursor-pointer"
+                >
+                  <XIcon className="w-3 h-3" />
+                  <span>Clear</span>
+                </button>
+              )}
+            </div>
           </div>
-          <div className="transcript" aria-live="polite">
+
+          {/* Transcript */}
+          <div
+            aria-live="polite"
+            className="p-5 sm:p-6 min-h-[380px] max-h-[62vh] overflow-y-auto space-y-6 bg-[var(--bg-surface)]"
+          >
             {!history.length && !pending && (
-              <>
-                <h3>Start a conversation</h3>
-                <p>Choose a prompt or compose your own turn in Spanish.</p>
-                <div className="prompts">
-                  {prompts.map((p) => (
+              <div className="py-4 sm:py-6 max-w-2xl mx-auto space-y-6">
+                <div className="text-center space-y-2">
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-[var(--olive-border)] bg-[var(--bg-olive-wash)] px-3 py-1 text-[11px] font-medium text-[var(--olive-ink)]">
+                    <SparklesIcon className="w-3.5 h-3.5" />
+                    <span>Mexican Spanish Multi-Bubble Evaluation</span>
+                  </div>
+                  <h2 className="font-serif text-2xl sm:text-3xl font-medium tracking-tight text-[var(--ink)]">
+                    Test conversational Spanish &amp; persona recall
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[var(--ink-muted)] leading-relaxed">
+                    Select a probe below to populate the composer, or type a
+                    multi-bubble WhatsApp-style turn in Spanish.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {SPANISH_PROBES.map((probe) => (
                     <button
-                      key={p}
-                      disabled={chips.length === 4}
-                      onClick={() => setDraft(p)}
+                      key={probe.text}
+                      type="button"
+                      disabled={chips.length >= 4}
+                      onClick={() => applyProbe(probe.text)}
+                      className="text-left rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)]/55 hover:border-[var(--olive-border)] hover:bg-[var(--bg-olive-wash)]/55 disabled:opacity-50 p-3.5 transition group cursor-pointer"
                     >
-                      {p}
+                      <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-subtle)] group-hover:text-[var(--olive)]">
+                        {probe.category}
+                      </div>
+                      <div className="mt-1 text-sm font-medium text-[var(--ink)]">
+                        {probe.text}
+                      </div>
                     </button>
                   ))}
                 </div>
-              </>
+
+                {availableModels.length >= 2 && !compare && (
+                  <div className="flex justify-center pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setCompare(true)}
+                      className="inline-flex items-center gap-2 rounded-full border border-[var(--olive-border)] bg-[var(--bg-olive-wash)] hover:bg-[var(--olive-border)]/50 px-4 py-2 text-xs font-medium text-[var(--olive-ink)] transition cursor-pointer"
+                    >
+                      <LayersIcon className="w-3.5 h-3.5" />
+                      <span>
+                        Compare side-by-side across {availableModels.length}{" "}
+                        checkpoints →
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
-            {history.map(({ contact, replies, chosen }, i) => (
-              <article key={i}>
-                {contact.bubbles.map((b, k) => (
-                  <p className="contact" key={k}>
-                    {b}
-                  </p>
-                ))}
-                <div className={replies.length > 1 ? "comparison" : ""}>
-                  {replies.map((r) => (
-                    <section className="reply" key={r.model_id}>
-                      {r.reply_bubbles.map((b, k) => (
-                        <p className="writer" key={k}>
-                          {b}
-                        </p>
-                      ))}
-                      <small>
-                        {r.model_id} · {r.reply_bubbles.length} bubbles ·{" "}
-                        {r.tokens} tokens · {r.stop} · {r.latency_ms} ms
-                      </small>
-                      {replies.length > 1 && i === history.length - 1 && (
-                        <button
-                          disabled={!!pending}
-                          aria-pressed={chosen === r.model_id}
-                          onClick={() =>
-                            setHistory(
-                              history.map((x, j) =>
-                                j === i ? { ...x, chosen: r.model_id } : x,
-                              ),
-                            )
-                          }
-                        >
-                          {chosen === r.model_id
-                            ? "Selected for next turn"
-                            : "Use for next turn"}
-                        </button>
-                      )}
-                    </section>
+
+            {history.map(({ contact, replies, chosen }, turnIdx) => (
+              <article key={turnIdx} className="space-y-4">
+                {/* CONTACT bubbles */}
+                <div className="flex flex-col items-start space-y-1.5">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-subtle)] px-1">
+                    Contact
+                  </span>
+                  {contact.bubbles.map((bubble, bIdx) => (
+                    <div
+                      key={bIdx}
+                      className="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-bl-sm bg-[var(--bg-recessed)] border border-[var(--border)]/70 px-4 py-2.5 text-sm leading-relaxed text-[var(--ink)] whitespace-pre-wrap break-words"
+                    >
+                      {bubble}
+                    </div>
                   ))}
                 </div>
+
+                {/* WRITER reply: Single vs Compare */}
+                {replies.length === 1 ? (
+                  (() => {
+                    const r = replies[0];
+                    return (
+                      <div className="flex flex-col items-end space-y-1.5">
+                        <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-subtle)] px-1">
+                          Writer · {modelMap.get(r.model_id)?.label ?? r.model_id}
+                        </span>
+                        {r.reply_bubbles.map((bubble, bIdx) => (
+                          <div
+                            key={bIdx}
+                            className="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-br-sm bg-[var(--olive)] px-4 py-2.5 text-sm leading-relaxed text-white shadow-2xs whitespace-pre-wrap break-words"
+                          >
+                            {bubble}
+                          </div>
+                        ))}
+                        <p className="font-mono text-[11px] tabular-nums text-[var(--ink-subtle)] px-1 pt-0.5">
+                          {r.model_id} · {r.reply_bubbles.length}{" "}
+                          {r.reply_bubbles.length === 1 ? "bubble" : "bubbles"}{" "}
+                          · {r.tokens} tokens · {r.stop} · {r.latency_ms} ms
+                        </p>
+                      </div>
+                    );
+                  })()
+                ) : (
+                  <div className="space-y-2">
+                    <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-subtle)] px-1">
+                      Checkpoint Comparison · {replies.length} responses
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                      {replies.map((r) => {
+                        const info = modelMap.get(r.model_id);
+                        const stage = info ? inferStageBadge(info) : null;
+                        const isChosen = chosen === r.model_id;
+                        const isLatestTurn = turnIdx === history.length - 1;
+                        return (
+                          <div
+                            key={r.model_id}
+                            className={`rounded-xl border p-4 bg-[var(--bg-surface)] flex flex-col justify-between gap-3 transition ${
+                              isChosen
+                                ? "border-[var(--olive)] ring-1 ring-[var(--olive)]/20"
+                                : "border-[var(--border)]"
+                            }`}
+                          >
+                            <div className="space-y-2.5">
+                              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
+                                <span className="text-xs font-semibold text-[var(--ink)] truncate">
+                                  {info?.label ?? r.model_id}
+                                </span>
+                                {stage && (
+                                  <span className="shrink-0 rounded-full border border-[var(--olive-border)] bg-[var(--bg-olive-wash)] px-2 py-0.5 font-mono text-[10px] text-[var(--olive-ink)]">
+                                    {stage}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex flex-col items-end space-y-1.5">
+                                {r.reply_bubbles.map((bubble, bIdx) => (
+                                  <div
+                                    key={bIdx}
+                                    className="max-w-full rounded-2xl rounded-br-sm bg-[var(--bg-olive-wash)] border border-[var(--olive-border)]/70 px-3.5 py-2 text-sm leading-relaxed text-[var(--olive-ink)] whitespace-pre-wrap break-words"
+                                  >
+                                    {bubble}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+
+                            <div className="space-y-2 pt-1">
+                              <p className="font-mono text-[10px] tabular-nums text-[var(--ink-subtle)]">
+                                {r.model_id} · {r.reply_bubbles.length}{" "}
+                                {r.reply_bubbles.length === 1
+                                  ? "bubble"
+                                  : "bubbles"}{" "}
+                                · {r.tokens} tok · {r.stop} · {r.latency_ms} ms
+                              </p>
+
+                              {isLatestTurn && (
+                                <button
+                                  type="button"
+                                  disabled={!!pending}
+                                  aria-pressed={isChosen}
+                                  onClick={() =>
+                                    setHistory((prev) =>
+                                      prev.map((item, idx) =>
+                                        idx === turnIdx
+                                          ? { ...item, chosen: r.model_id }
+                                          : item,
+                                      ),
+                                    )
+                                  }
+                                  className={`w-full inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                                    isChosen
+                                      ? "bg-[var(--olive)] text-white"
+                                      : "border border-[var(--olive-border)] bg-[var(--bg-olive-wash)]/70 text-[var(--olive-ink)] hover:bg-[var(--bg-olive-wash)]"
+                                  }`}
+                                >
+                                  {isChosen && (
+                                    <CheckIcon className="w-3.5 h-3.5" />
+                                  )}
+                                  <span>
+                                    {isChosen
+                                      ? "Selected for next turn"
+                                      : "Use for next turn"}
+                                  </span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </article>
             ))}
+
             {pending && (
-              <>
-                {pending.bubbles.map((b, i) => (
-                  <p key={i} className="contact">
-                    {b}
-                  </p>
-                ))}
-                <p className="writer animate-pulse">Typing…</p>
-              </>
+              <div className="space-y-4">
+                <div className="flex flex-col items-start space-y-1.5">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-subtle)] px-1">
+                    Contact
+                  </span>
+                  {pending.bubbles.map((bubble, idx) => (
+                    <div
+                      key={idx}
+                      className="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-bl-sm bg-[var(--bg-recessed)] border border-[var(--border)]/70 px-4 py-2.5 text-sm leading-relaxed text-[var(--ink)] whitespace-pre-wrap break-words"
+                    >
+                      {bubble}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-col items-end space-y-1.5">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-subtle)] px-1">
+                    Generating…
+                  </span>
+                  <div className="inline-flex items-center gap-1.5 rounded-2xl rounded-br-sm bg-[var(--bg-olive-wash)] border border-[var(--olive-border)] px-4 py-3">
+                    <span className="w-2 h-2 rounded-full bg-[var(--olive)] rt-dot-1" />
+                    <span className="w-2 h-2 rounded-full bg-[var(--olive)] rt-dot-2" />
+                    <span className="w-2 h-2 rounded-full bg-[var(--olive)] rt-dot-3" />
+                  </div>
+                </div>
+              </div>
             )}
-            <div ref={bottom} />
+
+            <div ref={bottomRef} />
           </div>
-          <fieldset className="composer" disabled={!!pending}>
-            <div className="flex flex-wrap gap-2">
-              {chips.map((b, i) => (
-                <button
-                  key={i}
-                  aria-label={"Remove bubble " + (i + 1)}
-                  onClick={() => setChips(chips.filter((_, j) => i !== j))}
-                >
-                  {b} ×
-                </button>
-              ))}
-            </div>
-            <label>
-              Contact turn
+
+          {/* Multi-Bubble Composer */}
+          <fieldset
+            disabled={!!pending}
+            className="border-t border-[var(--border)] bg-[var(--bg-canvas)]/45 p-4 sm:p-5 space-y-3"
+          >
+            {chips.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                {chips.map((chip, idx) => (
+                  <button
+                    key={`${chip}-${idx}`}
+                    type="button"
+                    aria-label={`Remove bubble ${idx + 1}`}
+                    onClick={() =>
+                      setChips((prev) => prev.filter((_, j) => j !== idx))
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-recessed)] hover:bg-[var(--border)]/60 px-3 py-1 text-xs text-[var(--ink)] transition cursor-pointer"
+                  >
+                    <span className="max-w-[240px] truncate">{chip}</span>
+                    <span aria-hidden="true" className="text-[var(--ink-subtle)]">
+                      ×
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div>
+              <label
+                htmlFor="rt-composer"
+                className="sr-only"
+              >
+                Contact turn message
+              </label>
               <textarea
+                id="rt-composer"
+                ref={composerRef}
+                rows={2}
                 value={draft}
-                disabled={chips.length === 4}
-                placeholder="Write a message in Spanish…"
+                disabled={chips.length >= 4}
+                placeholder={
+                  chips.length >= 4
+                    ? "Maximum 4 incoming bubbles queued — send turn or remove a chip."
+                    : "Write a message in Mexican Spanish…"
+                }
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                     e.preventDefault();
-                    if (e.shiftKey) add();
-                    else void send();
+                    if (e.shiftKey) addBubble();
+                    else void sendTurn();
                   }
                 }}
+                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--ink-subtle)] focus:outline-none focus:border-[var(--olive)] focus:ring-2 focus:ring-[var(--olive)]/20 resize-y"
               />
-            </label>
-            <div className="actions">
-              <button
-                disabled={!draft.trim() || chips.length === 4}
-                onClick={add}
-              >
-                Add bubble
-              </button>
-              <button
-                className="primary"
-                disabled={!selected || (!chips.length && !draft.trim())}
-                onClick={send}
-              >
-                Send Turn →
-              </button>
             </div>
-            {error && <p role="alert">{error}</p>}
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-[11px] text-[var(--ink-subtle)]">
+                Press <kbd className="font-mono px-1 py-0.5 rounded border border-[var(--border)] bg-[var(--bg-surface)]">Enter</kbd> to send ·{" "}
+                <kbd className="font-mono px-1 py-0.5 rounded border border-[var(--border)] bg-[var(--bg-surface)]">Shift+Enter</kbd> to queue bubble ({chips.length}/4)
+              </p>
+
+              <div className="flex items-center gap-2 ml-auto">
+                <button
+                  type="button"
+                  disabled={!draft.trim() || chips.length >= 4}
+                  onClick={addBubble}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:border-[var(--olive-border)] hover:bg-[var(--bg-olive-wash)]/40 disabled:opacity-45 disabled:cursor-not-allowed px-3.5 py-2 text-xs font-medium text-[var(--ink)] transition cursor-pointer"
+                >
+                  <PlusIcon className="w-3.5 h-3.5 text-[var(--olive)]" />
+                  <span>Add bubble</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!canSend}
+                  onClick={() => void sendTurn()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--olive)] hover:bg-[var(--olive-deep)] disabled:opacity-45 disabled:cursor-not-allowed px-4 py-2 text-xs font-medium text-white shadow-xs transition cursor-pointer"
+                >
+                  <SendIcon className="w-3.5 h-3.5" />
+                  <span>Send Turn</span>
+                </button>
+              </div>
+            </div>
+
+            {error && (
+              <div
+                role="alert"
+                className="rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3.5 py-2.5 text-xs text-[var(--danger-ink)]"
+              >
+                {error}
+              </div>
+            )}
           </fieldset>
         </section>
       </div>

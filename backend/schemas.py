@@ -1,6 +1,8 @@
 """Strict public inference contracts."""
-from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from typing import Annotated, Literal
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+BubbleText = Annotated[str, Field(max_length=2000)]
 
 
 class StrictModel(BaseModel):
@@ -9,7 +11,7 @@ class StrictModel(BaseModel):
 
 class ChatTurn(StrictModel):
     role: Literal["CONTACT", "WRITER"]
-    bubbles: list[str] = Field(min_length=1, max_length=12)
+    bubbles: list[BubbleText] = Field(min_length=1, max_length=12)
 
     @model_validator(mode="before")
     @classmethod
@@ -21,18 +23,18 @@ class ChatTurn(StrictModel):
 
 
 class GenerationRequest(StrictModel):
-    turns: list[ChatTurn] = Field(min_length=1)
+    turns: list[ChatTurn] = Field(min_length=1, max_length=40)
     temperature: float = Field(0.7, ge=0.05, le=1.5)
     top_p: float = Field(0.9, ge=0.1, le=1.0)
     max_new_tokens: int = Field(128, ge=8, le=256)
     seed: int | None = Field(None, ge=0)
-    intent: str = ""
-    facts: str = ""
+    intent: str = Field("", max_length=1000)
+    facts: str = Field("", max_length=4000)
     include_local_facts: bool = False
 
 
 class ChatRequest(GenerationRequest):
-    model_id: str = "mixed_v1"
+    model_id: str | None = None
 
 
 class ChatResponse(StrictModel):
@@ -47,7 +49,14 @@ class ChatResponse(StrictModel):
 
 
 class CompareRequest(GenerationRequest):
-    model_ids: list[str] | None = None
+    model_ids: list[str] | None = Field(None, min_length=1, max_length=6)
+
+    @field_validator("model_ids")
+    @classmethod
+    def unique_model_ids(cls, value: list[str] | None) -> list[str] | None:
+        if value is not None and len(set(value)) != len(value):
+            raise ValueError("duplicate model_ids are not allowed")
+        return value
 
 
 class CompareResponse(StrictModel):
@@ -61,6 +70,7 @@ class ModelInfo(StrictModel):
     description: str
     available: bool
     sha256_short: str | None
+    stage: str = ""
 
 
 class HealthResponse(StrictModel):
@@ -69,5 +79,6 @@ class HealthResponse(StrictModel):
     autocast: bool
     active_model: str | None
     local_facts_enabled: bool
-    default_model: str
+    default_model: str | None
+    auth_required: bool = False
     models: list[ModelInfo]

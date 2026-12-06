@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local reply inference API. Checkpoints and facts are read-only."""
+"""Local and cloud reply inference API. Checkpoints and facts are read-only."""
 import gc
 import hashlib
 import json
@@ -21,16 +21,81 @@ from .schemas import ChatRequest, ChatResponse, CompareRequest, CompareResponse,
 from reply_transformer.modern_decoder import ModernDecoder, ModernDecoderConfig
 from reply_transformer.tokenization import BOS, EOS, ByteBPE
 
-DEFAULT_MODEL = "mixed_v1"
+DEFAULT_MODEL_ORDER = (
+    "final",
+    "dpo_nll",
+    "mixed_v3_1_2x",
+    "mixed_v2",
+    "mixed_v1",
+    "whatsapp_v2",
+    "synth_only",
+    "midtrain_conv",
+    "frozen_base",
+)
 REGISTRY = {
-    "mixed_v1": (os.environ.get("REPLY_MODEL_PATH", "private/luna/persona-synth-v1/pilot-mixed-v1/best/model.pt"),
-                 "Mixed v1 (176.2M, WhatsApp + 4x Synthetic)", "Best overall Step 9 checkpoint (1.7287 WhatsApp BPB, 10/18 Astra judge wins)"),
-    "whatsapp_v2": ("private/reply-pilot/step9-v2/pilot-run-v2/best/model.pt",
-                    "WhatsApp v2 only (176.2M)", "Clean real WhatsApp messages only (1.7296 WhatsApp BPB)"),
-    "synth_only": ("private/luna/persona-synth-v1/pilot-synth-only/best/model.pt",
-                   "Synth-only (176.2M, Persona)", "Trained on 155 synthetic persona dialogues only (1.0532 synthetic BPB)"),
-    "frozen_base": (os.environ.get("REPLY_BASE_MODEL_PATH", "outputs/models/runpod-176m-4b-es-v1/checkpoints/best/model.pt"),
-                    "Frozen Base (176.2M, 4B Spanish)", "Pre-trained 4B-token Spanish base checkpoint before Step 9 post-training"),
+    "final": (
+        "REPLY_FINAL_MODEL_PATH",
+        "private/reply-pilot/final/best/model.pt",
+        "Final Checkpoint (176.2M)",
+        "Final post-trained model after conversational mid-training (drop-in slot)",
+        "final",
+    ),
+    "dpo_nll": (
+        "REPLY_DPO_MODEL_PATH",
+        "private/reply-pilot/step9-v3_1/pref_v1/runs/dpo_nll/best_guarded/model.pt",
+        "DPO+NLL (Step 4 Best · 176.2M)",
+        "Preference-tuned winner: 40.0% KenjiBench-20 wins, 0.0% WA-40 hard fails, 1.7528 WA v3 BPB",
+        "preference",
+    ),
+    "mixed_v3_1_2x": (
+        "REPLY_SFT_MODEL_PATH",
+        "private/reply-pilot/step9-v3_1/runs/mixed_v3_1_2x/best_wa/model.pt",
+        "SFT Mixed v3.1 2× (176.2M)",
+        "Step 3 matched-budget SFT winner: 1.6957 WA v3 BPB, 1.0490 Synth v2 BPB, 0.0% WA-40 hard fails",
+        "sft",
+    ),
+    "mixed_v2": (
+        "REPLY_MIXED_V2_PATH",
+        "private/luna/persona-synth-v2/pilot-mixed-v2/best/model.pt",
+        "Mixed v2 NO-RAG (176.2M)",
+        "Step 9 v3 NO-RAG baseline: 20/37 blinded Astra wins, 1.0498 Synth v2 BPB",
+        "sft",
+    ),
+    "mixed_v1": (
+        "REPLY_MODEL_PATH",
+        "private/luna/persona-synth-v1/pilot-mixed-v1/best/model.pt",
+        "Mixed v1 (176.2M, Legacy)",
+        "Earlier Step 9 v2 pilot (1.7287 WA v2 BPB, 10/18 Astra judge wins)",
+        "sft",
+    ),
+    "whatsapp_v2": (
+        "REPLY_WHATSAPP_V2_PATH",
+        "private/reply-pilot/step9-v2/pilot-run-v2/best/model.pt",
+        "WhatsApp v2 Only (176.2M, Legacy)",
+        "Clean real WhatsApp messages only (1.7296 WA v2 BPB, 1.7403 WA v3 BPB)",
+        "sft",
+    ),
+    "synth_only": (
+        "REPLY_SYNTH_ONLY_PATH",
+        "private/luna/persona-synth-v1/pilot-synth-only/best/model.pt",
+        "Synth-only (176.2M, Legacy Persona)",
+        "Trained on 155 synthetic persona dialogues only (1.0532 synthetic v1 BPB)",
+        "sft",
+    ),
+    "midtrain_conv": (
+        "REPLY_MIDTRAIN_MODEL_PATH",
+        "outputs/models/runpod-176m-midtrain-conv-4p4b-v1/checkpoints/best/model.pt",
+        "Conversational Mid-Train Base (176.2M)",
+        "Public 4.4B-token Spanish conversational mid-training checkpoint (ChatSubs + MADLAD + WildChat)",
+        "midtrain",
+    ),
+    "frozen_base": (
+        "REPLY_BASE_MODEL_PATH",
+        "outputs/models/runpod-176m-4b-es-v1/checkpoints/best/model.pt",
+        "Frozen 4.0B Spanish Base (176.2M)",
+        "Step 8 pre-trained 4.0B-token Spanish base (1.0143 Web BPB, 0.7024 OASST BPB)",
+        "base",
+    ),
 }
 
 
@@ -67,12 +132,18 @@ def normalize(payload, allow_local_facts):
     return normalized, intent.strip(), "\n".join(blocks)
 
 
-def fit_prompt(tok, turns, intent, facts, max_new_tokens):
-    budget = 1024 - max_new_tokens - 1
+def fit_prompt(tok, turns, intent, facts, max_new_tokens, context: int = 1024):
+    budget = max(1, context - max_new_tokens - 1)
+    ids = []
     for start in range(len(turns)):
-        prompt = ("<CONTEXT>\n" + "".join(f"<{role}>\n{text}\n" for role, text in turns[start:])
-                  + (f"<FACTS>\n{facts}\n" if facts else "")
-                  + "\n<INTENT>\n" + intent + "\n<REPLY>\n")
+        prompt = (
+            "<CONTEXT>\n"
+            + "".join(f"<{role}>\n{text}\n" for role, text in turns[start:])
+            + (f"<FACTS>\n{facts}\n" if facts else "")
+            + "\n<INTENT>\n"
+            + intent
+            + "\n<REPLY>\n"
+        )
         ids = tok.encode(prompt)
         if len(ids) <= budget:
             return [BOS] + ids
@@ -84,15 +155,37 @@ def settings(req: ChatRequest | CompareRequest):
     return req.temperature, req.top_p, req.max_new_tokens, seed
 
 
+def _sample_next_token(logits_last: torch.Tensor, temperature: float, top_p: float, rng: np.random.Generator) -> int:
+    scores = logits_last[1:].float().cpu().numpy().astype(np.float64)
+    scaled = scores / temperature
+    probs = np.exp(scaled - scaled.max())
+    probs /= probs.sum()
+    order = np.argsort(probs)[::-1]
+    cutoff = int(np.searchsorted(np.cumsum(probs[order]), top_p, side="left")) + 1
+    keep = order[:max(1, cutoff)]
+    weights = probs[keep]
+    return 1 + int(rng.choice(keep, p=weights / weights.sum()))
+
+
 class ReplyEngine:
-    def __init__(self, device: str = "auto", use_bf16: bool = True,
-                 allow_local_facts: bool = False):
+    def __init__(
+        self,
+        device: str = "auto",
+        use_bf16: bool = True,
+        allow_local_facts: bool = False,
+        weight_dtype: str | None = None,
+    ):
         if device == "auto":
             device = "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"
         if device not in ("mps", "cuda", "cpu"):
             raise ValueError("invalid device")
+        dtype_name = (weight_dtype or os.getenv("REPLY_WEIGHT_DTYPE", "fp32")).strip().lower()
+        if dtype_name not in ("fp32", "bf16"):
+            raise ValueError("invalid weight_dtype (expected fp32 or bf16)")
         self.device = device
-        self.use_bf16 = device in ("mps", "cuda") and use_bf16
+        cuda_bf16_ok = device != "cuda" or torch.cuda.is_bf16_supported()
+        self.use_bf16 = device in ("mps", "cuda") and use_bf16 and cuda_bf16_ok
+        self.weight_dtype = torch.bfloat16 if dtype_name == "bf16" else torch.float32
         self.allow_local_facts = allow_local_facts
         self.lock = threading.Lock()
         self.hash_lock = threading.Lock()
@@ -101,24 +194,45 @@ class ReplyEngine:
         self.active_model = None
         self.tok = None
 
-    def health(self) -> HealthResponse:
-        return HealthResponse(status="ok", device=self.device, autocast=self.use_bf16,
-                              active_model=self.active_model, local_facts_enabled=self.allow_local_facts,
-                              default_model=DEFAULT_MODEL, models=self.models())
+    def default_model(self) -> str | None:
+        env_default = os.getenv("REPLY_DEFAULT_MODEL", "").strip()
+        if env_default and env_default in REGISTRY and self.path(env_default).is_file():
+            return env_default
+        for mid in DEFAULT_MODEL_ORDER:
+            if mid in REGISTRY and self.path(mid).is_file():
+                return mid
+        return None
+
+    def health(self, *, auth_required: bool = False) -> HealthResponse:
+        return HealthResponse(
+            status="ok",
+            device=self.device,
+            autocast=self.use_bf16,
+            active_model=self.active_model,
+            local_facts_enabled=self.allow_local_facts,
+            default_model=self.default_model(),
+            auth_required=auth_required,
+            models=self.models(),
+        )
 
     def chat(self, req: ChatRequest) -> ChatResponse:
+        model_id = req.model_id if req.model_id is not None else self.default_model()
+        if model_id is None:
+            raise RequestError("no model checkpoints available", 503)
         normalized = normalize(req.model_dump(), self.allow_local_facts)
         with self.lock:
-            return ChatResponse(**self.generate(req.model_id, normalized, settings(req)))
+            return ChatResponse(**self.generate(model_id, normalized, settings(req)))
 
     def compare(self, req: CompareRequest) -> CompareResponse:
         normalized = normalize(req.model_dump(), self.allow_local_facts)
         options = settings(req)
         model_ids = req.model_ids
         if model_ids is None:
-            model_ids = [mid for mid in REGISTRY if self.path(mid).is_file()]
+            model_ids = [mid for mid in REGISTRY if self.path(mid).is_file()][:6]
         if not model_ids:
             raise RequestError("model_ids must be a non-empty list of available models")
+        if len(set(model_ids)) != len(model_ids):
+            raise RequestError("duplicate model_ids are not allowed", 400)
         for mid in model_ids:
             self.validate_model(mid)
         with self.lock:
@@ -129,8 +243,10 @@ class ReplyEngine:
         with self.lock:
             self.load(model_id)
 
-    def path(self, model_id):
-        return ROOT / REGISTRY[model_id][0]
+    def path(self, model_id: str) -> Path:
+        env_var, default_path = REGISTRY[model_id][0], REGISTRY[model_id][1]
+        raw = Path(os.environ.get(env_var, "").strip() or default_path)
+        return raw if raw.is_absolute() else ROOT / raw
 
     def validate_model(self, model_id):
         if not isinstance(model_id, str) or model_id not in REGISTRY:
@@ -141,7 +257,7 @@ class ReplyEngine:
     def models(self):
         result = []
         with self.hash_lock:
-            for model_id, (_, label, description) in REGISTRY.items():
+            for model_id, (_, _, label, description, stage) in REGISTRY.items():
                 path = self.path(model_id)
                 available = path.is_file()
                 digest = None
@@ -152,8 +268,16 @@ class ReplyEngine:
                         with path.open("rb") as handle:
                             self.hashes[key] = hashlib.file_digest(handle, "sha256").hexdigest()[:12]
                     digest = self.hashes[key]
-                result.append(dict(model_id=model_id, label=label, description=description,
-                                   available=available, sha256_short=digest))
+                result.append(
+                    dict(
+                        model_id=model_id,
+                        label=label,
+                        description=description,
+                        available=available,
+                        sha256_short=digest,
+                        stage=stage,
+                    )
+                )
         return result
 
     def load(self, model_id):
@@ -177,7 +301,7 @@ class ReplyEngine:
         model = ModernDecoder(arch)
         model.load_state_dict(blob["model_state"], strict=True)
         del blob
-        self.model = model.to(device=self.device, dtype=torch.float32).eval()
+        self.model = model.to(device=self.device, dtype=self.weight_dtype).eval()
         self.active_model = model_id
 
     @torch.inference_mode()
@@ -185,32 +309,47 @@ class ReplyEngine:
         start = time.perf_counter()
         temperature, top_p, limit, seed = options
         self.load(model_id)
-        ids = fit_prompt(self.tok, *normalized, limit)
+        ids = fit_prompt(self.tok, *normalized, limit, context=self.model.cfg.context)
         prompt_tokens = len(ids)
         rng = np.random.default_rng(seed)
         generated = []
         stop = "token_limit"
-        for _ in range(limit):
-            length = len(ids)
+        past_kvs = None
+        try:
             x = torch.tensor([ids], device=self.device, dtype=torch.long)
             with torch.autocast(self.device, dtype=torch.bfloat16, enabled=self.use_bf16):
-                logits = self.model(x)
-            scores = logits[0, length - 1, 1:].float().cpu().numpy().astype(np.float64)
+                logits, past_kvs = self.model.forward_cached(x)
+            next_logits = logits[0, -1, :]
             del logits, x
-            scaled = scores / temperature
-            probs = np.exp(scaled - scaled.max())
-            probs /= probs.sum()
-            order = np.argsort(probs)[::-1]
-            cutoff = int(np.searchsorted(np.cumsum(probs[order]), top_p, side="left")) + 1
-            keep = order[:max(1, cutoff)]
-            weights = probs[keep]
-            token = 1 + int(rng.choice(keep, p=weights / weights.sum()))
-            if token == EOS:
-                stop = "EOS"
-                break
-            generated.append(token)
-            ids.append(token)
+
+            for step in range(limit):
+                token = _sample_next_token(next_logits, temperature, top_p, rng)
+                if token == EOS:
+                    stop = "EOS"
+                    break
+                generated.append(token)
+                if step + 1 >= limit or prompt_tokens + len(generated) >= self.model.cfg.context:
+                    break
+                step_x = torch.tensor([[token]], device=self.device, dtype=torch.long)
+                with torch.autocast(self.device, dtype=torch.bfloat16, enabled=self.use_bf16):
+                    logits, past_kvs = self.model.forward_cached(step_x, past_kvs=past_kvs)
+                next_logits = logits[0, -1, :]
+                del logits, step_x
+        finally:
+            del past_kvs
+            if self.device == "mps":
+                torch.mps.empty_cache()
+            elif self.device == "cuda":
+                torch.cuda.empty_cache()
+
         raw = self.tok.decode(generated)
-        return dict(model_id=model_id, reply_bubbles=[line.strip() for line in raw.splitlines() if line.strip()],
-                    raw_reply=raw, tokens=len(generated), stop=stop, prompt_tokens=prompt_tokens,
-                    latency_ms=round((time.perf_counter() - start) * 1000, 2), device=self.device)
+        return dict(
+            model_id=model_id,
+            reply_bubbles=[line.strip() for line in raw.splitlines() if line.strip()],
+            raw_reply=raw,
+            tokens=len(generated),
+            stop=stop,
+            prompt_tokens=prompt_tokens,
+            latency_ms=round((time.perf_counter() - start) * 1000, 2),
+            device=self.device,
+        )
