@@ -1,6 +1,6 @@
 # Reply Transformer Deployment Guide
 
-Use Node 22. The Next.js 16 frontend (`web/`) connects by default through server-side routes (`/api/proxy/*`) to the KV-cached FastAPI inference server (`backend/`), with optional passcode protection (`DEMO_PASSWORD`) and token authentication (`REPLY_API_TOKEN`).
+Use Node 22. The Next.js 16 frontend (`web/`) connects publicly by default (no passcode gate) through server-side routes (`/api/proxy/*`) to the KV-cached FastAPI inference server (`backend/`), using server-side token authentication (`REPLY_API_TOKEN`).
 
 ## Local Development
 
@@ -28,9 +28,9 @@ Open `http://localhost:3000`. Note: when deploying your `final` post-trained che
 2. In Vercel, import `Kenji721/reply-transformer` with **Framework Preset: Next.js** and **Root Directory: `web`**.
 3. Set Environment Variables on Vercel:
    - `API_BACKEND_URL`: HTTPS origin of your inference server (no trailing slash). Kept server-only when using `/api/proxy/*`.
-   - `API_BACKEND_TOKEN`: Optional shared secret matching `REPLY_API_TOKEN` on the backend.
-   - `DEMO_PASSWORD`: Optional shared passcode for professor/reviewer access (e.g., for up to 3 users). Leave empty to keep the demo open.
-   - `DEMO_SESSION_SECRET`: Long random string used to sign the `rt_session` `HttpOnly` cookie (strongly recommended whenever `DEMO_PASSWORD` is enabled).
+   - `API_BACKEND_TOKEN`: Optional server-only shared secret matching `REPLY_API_TOKEN` on the backend.
+   - `DEMO_PASSWORD`: Legacy/disabled — the deployed web demo is intentionally public with no passcode gate even if set.
+   - `DEMO_SESSION_SECRET`: Legacy/unused while the demo is public.
 4. Redeploy after changing environment variables. In any browser, the **Endpoint** modal (or `?api=<https-url>`, which prompts for explicit confirmation in the modal before connecting) can still override the connection directly for local/tunnel testing. For public deployments, pair the built-in app-level rate limits with Vercel Firewall / ingress rate limiting.
 
 ---
@@ -65,9 +65,8 @@ Each checkpoint is `696 MB` in FP32 (`~352 MB` when loaded with `REPLY_WEIGHT_DT
      ```
   5. Configure Vercel (`Root Directory: web`, `Framework Preset: Next.js`) with:
      - `API_BACKEND_URL`: your `https://...modal.run` URL (no trailing slash)
-     - `API_BACKEND_TOKEN`: the exact `REPLY_API_TOKEN` from step 2
-     - `DEMO_PASSWORD`: optional shared passcode for the professor
-     - `DEMO_SESSION_SECRET`: another `openssl rand -hex 32` value
+     - `API_BACKEND_TOKEN`: the exact `REPLY_API_TOKEN` from step 2 (kept server-only)
+     - Leave `DEMO_PASSWORD` unset (the demo runs publicly without a passcode gate)
 - **Privacy & Teardown:** Because post-trained checkpoints (`dpo_nll`, `final`) were trained on personal WhatsApp messages, hosting them on cloud infrastructure moves weights off your MacBook—delete the Modal app and Volume right after grading (or upload only the public `midtrain_conv` and `frozen_base` checkpoints if strict local-only weights are required):
   ```sh
   uv run --with modal modal app stop reply-transformer-api

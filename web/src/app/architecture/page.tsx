@@ -271,8 +271,8 @@ export default function ArchitecturePage() {
             </code>{" "}
             with 24 Pre-RMSNorm decoder blocks, RoPE positional rotations, causal
             Flash SDPA, SwiGLU feed-forward projections, and a tied{" "}
-            <span className="tabular-nums">8,192</span>-entry Byte-BPE vocabulary
-            — without retrieval lookup at inference.
+            <span className="tabular-nums">8,192</span>-entry Byte-BPE
+            vocabulary.
           </p>
         </div>
 
@@ -420,8 +420,8 @@ export default function ArchitecturePage() {
           </h2>
           <p className="text-sm text-[var(--ink-muted)] leading-relaxed">
             Training progressed from general Spanish grammar to spoken regional
-            dialogue, followed by cleaned real WhatsApp turns, no-retrieval
-            persona scenarios, and pairwise preferences.
+            dialogue, followed by cleaned real WhatsApp turns, synthetic persona
+            scenarios, and pairwise preferences.
           </p>
         </div>
 
@@ -548,7 +548,7 @@ export default function ArchitecturePage() {
           <article className="rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-6 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-serif text-xl font-medium text-[var(--ink)]">
-                No-RAG Persona &amp; Preference Pairs
+                Synthetic Persona &amp; Preference Pairs
               </h3>
               <span className="font-mono text-[10px] uppercase tracking-[0.12em] rounded-full border border-[var(--border)] bg-[var(--bg-recessed)] px-2.5 py-0.5 text-[var(--ink-muted)]">
                 1,445 Pref Pairs
@@ -562,9 +562,7 @@ export default function ArchitecturePage() {
               , 46 personal facts seeded 500 scenarios; strict review retained{" "}
               <span className="font-mono text-[var(--ink)]">93.6%</span>,
               yielding <span className="font-mono text-[var(--ink)]">396</span>{" "}
-              training examples (trained with{" "}
-              <code className="font-mono text-xs">include_facts = False</code>,
-              zero retrieval),{" "}
+              training examples,{" "}
               <span className="font-mono text-[var(--ink)]">37</span>{" "}
               development examples, and{" "}
               <span className="font-mono text-[var(--ink)]">35</span> untouched

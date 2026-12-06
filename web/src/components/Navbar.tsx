@@ -17,23 +17,21 @@ import {
   clearPendingQueryParam,
   fetchHealth,
   fetchSession,
-  postLogout,
   readPendingQueryApiBase,
   resolveCustomApiBase,
   resolveCustomApiToken,
   saveCustomEndpoint,
 } from "@/lib/api";
-import PasscodeGate from "@/components/PasscodeGate";
-import { LinkIcon, LockIcon, RefreshIcon, XIcon } from "@/components/Icons";
+import { LinkIcon, RefreshIcon, XIcon } from "@/components/Icons";
 
 type ConnectionContextValue = {
   base: string;
   token: string;
   isProxy: boolean;
   health: HealthResponse | null;
+  healthStatus: "connecting" | "connected" | "offline";
   session: SessionResponse | null;
   configure: () => void;
-  lockSession: () => Promise<void>;
   refreshSession: () => Promise<void>;
   onUnauthorized: (source?: "proxy" | "backend") => void;
 };
@@ -43,9 +41,9 @@ const Connection = createContext<ConnectionContextValue>({
   token: "",
   isProxy: true,
   health: null,
+  healthStatus: "connecting",
   session: null,
   configure: () => {},
-  lockSession: async () => {},
   refreshSession: async () => {},
   onUnauthorized: () => {},
 });
@@ -60,6 +58,9 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
   const [customToken, setCustomToken] = useState<string>("");
   const [storageReady, setStorageReady] = useState(false);
   const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [healthStatus, setHealthStatus] =
+    useState<ConnectionContextValue["healthStatus"]>("connecting");
+  const inFlightRef = useRef(false);
 
   const [pendingQuery, setPendingQuery] = useState<{
     url: string;
@@ -90,22 +91,12 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
     (source: "proxy" | "backend" = "proxy") => {
       if (source === "proxy") {
         setHealth(null);
+        setHealthStatus("connecting");
         void refreshSession();
       }
     },
     [refreshSession],
   );
-
-  const lockSession = useCallback(async () => {
-    try {
-      await postLogout();
-    } catch {
-      // Refresh session state regardless so the gate reflects current server state.
-    } finally {
-      setHealth(null);
-      await refreshSession();
-    }
-  }, [refreshSession]);
 
   useEffect(() => {
     const initialBase = resolveCustomApiBase();
@@ -147,21 +138,38 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!canPollHealth) return;
     let active = true;
+    setHealthStatus("connecting");
 
     async function poll() {
+      if (!active || inFlightRef.current) return;
+      inFlightRef.current = true;
       try {
         const data = await fetchHealth(customBase);
         if (!active) return;
-        setHealth(
-          data.status === "ok" && Array.isArray(data.models) ? data : null,
-        );
+        const valid =
+          data.status === "ok" &&
+          typeof data.device === "string" &&
+          data.device.trim().length > 0 &&
+          Array.isArray(data.models) &&
+          data.models.every(
+            (model) =>
+              model &&
+              typeof model.model_id === "string" &&
+              typeof model.label === "string" &&
+              typeof model.available === "boolean" &&
+              (model.stage === undefined || typeof model.stage === "string"),
+          );
+        setHealth(valid ? data : null);
+        setHealthStatus(valid ? "connected" : "offline");
       } catch (err) {
         if (!active) return;
         if (err instanceof UnauthorizedError) {
           handleUnauthorized(err.source);
-          return;
         }
         setHealth(null);
+        setHealthStatus("offline");
+      } finally {
+        inFlightRef.current = false;
       }
     }
 
@@ -171,7 +179,7 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
       active = false;
       clearInterval(timer);
     };
-  }, [canPollHealth, customBase, handleUnauthorized]);
+  }, [canPollHealth, customBase, customToken, handleUnauthorized]);
 
   function configure() {
     setDraftUrl(customBase);
@@ -193,6 +201,7 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
       const saved = saveCustomEndpoint(draftUrl, draftToken);
       if (saved.base !== customBase || saved.token !== customToken) {
         setHealth(null);
+        setHealthStatus("connecting");
       }
       setCustomBase(saved.base);
       setCustomToken(saved.token);
@@ -210,6 +219,7 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
     clearCustomEndpoint();
     if (customBase || customToken) {
       setHealth(null);
+      setHealthStatus("connecting");
     }
     setCustomBase("");
     setCustomToken("");
@@ -253,10 +263,6 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (session.protected && !session.authenticated) {
-    return <PasscodeGate onAuthenticated={refreshSession} />;
-  }
-
   const isPlayground = pathname === "/";
   const isArchitecture = pathname.startsWith("/architecture");
   const isTraining = pathname.startsWith("/training");
@@ -268,9 +274,9 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
         token: customToken,
         isProxy: !customBase,
         health,
+        healthStatus,
         session,
         configure,
-        lockSession,
         refreshSession,
         onUnauthorized: handleUnauthorized,
       }}
@@ -344,39 +350,33 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-2 shrink-0">
             <span
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
-                health
+                healthStatus === "connected"
                   ? "border-[var(--olive-border)] bg-[var(--bg-olive-wash)] text-[var(--olive-ink)]"
                   : "border-[var(--amber-border)] bg-[var(--amber-bg)] text-[var(--amber-ink)]"
               }`}
             >
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
-                  health
+                  healthStatus === "connected"
                     ? "bg-[var(--olive)] animate-pulse"
                     : "bg-[var(--amber-ink)]"
                 }`}
               />
               <span className="hidden sm:inline">
-                {health
+                {healthStatus === "connected" && health
                   ? `Connected · ${health.device.toUpperCase()}`
-                  : "Server Offline"}
+                  : healthStatus === "connecting"
+                    ? "Warming GPU…"
+                    : "Server Offline"}
               </span>
               <span className="sm:hidden">
-                {health ? health.device.toUpperCase() : "Offline"}
+                {healthStatus === "connected" && health
+                  ? health.device.toUpperCase()
+                  : healthStatus === "connecting"
+                    ? "Warming GPU…"
+                    : "Offline"}
               </span>
             </span>
-
-            {session.protected && (
-              <button
-                type="button"
-                onClick={() => void lockSession()}
-                title="Lock playground session"
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--ink)] transition cursor-pointer"
-              >
-                <LockIcon className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Lock</span>
-              </button>
-            )}
 
             <button
               type="button"

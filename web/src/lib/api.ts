@@ -203,16 +203,31 @@ async function requestInference<T>(
           cache: "no-store",
           credentials: cleanBase ? "omit" : "same-origin",
           headers,
-          signal: AbortSignal.timeout(8000),
+          signal: AbortSignal.timeout(52_000),
         }
       : {
           method: "POST",
           credentials: cleanBase ? "omit" : "same-origin",
           headers,
           body: JSON.stringify(body),
+          signal: AbortSignal.timeout(60_000),
         };
 
-  const response = await fetch(target, init);
+  let response: Response;
+  try {
+    response = await fetch(target, init);
+  } catch (err) {
+    if (
+      body !== undefined &&
+      (err instanceof DOMException || err instanceof Error) &&
+      (err.name === "TimeoutError" || err.name === "AbortError")
+    ) {
+      throw new Error(
+        "Request timed out while waiting for the inference backend. Your draft is preserved — try sending again.",
+      );
+    }
+    throw err;
+  }
   const data = await response.json().catch(() => null);
   if (response.status === 401) {
     const authSource: "proxy" | "backend" =
@@ -275,7 +290,7 @@ export const fetchHealth = (customBase: string) =>
 
 export const postChat = (
   customBase: string,
-  req: ChatRequest,
+  req: Omit<ChatRequest, "model_id"> & { model_id?: string },
   customToken?: string,
 ) => requestInference<ChatResponse>(customBase, "chat", req, customToken);
 

@@ -114,7 +114,7 @@ async function forwardRequest(
       body,
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(route === "health" ? 8_000 : 55_000),
+      signal: AbortSignal.timeout(route === "health" ? 50_000 : 55_000),
     });
     const text = await upstream.text();
     const resHeaders: Record<string, string> = { "Cache-Control": "no-store" };

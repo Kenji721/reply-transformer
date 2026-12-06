@@ -498,9 +498,9 @@ export default function TrainingPage() {
           </h2>
           <p className="text-sm sm:text-base text-[var(--ink-muted)] leading-relaxed">
             Post-training transformed the generic dialogue base into a Mexican
-            Spanish multi-bubble speaker without retrieval prompts — first by
-            fixing dataset noise, then by locking an empirical one-epoch SFT
-            budget, and finally by aligning replies via{" "}
+            Spanish multi-bubble speaker — first by fixing dataset noise, then
+            by locking an empirical one-epoch SFT budget, and finally by
+            aligning replies via{" "}
             <code className="font-mono text-xs text-[var(--ink)]">DPO+NLL</code>.
           </p>
         </header>
@@ -511,7 +511,7 @@ export default function TrainingPage() {
               Beat 1 · Dataset Cleanup
             </div>
             <h3 className="font-serif text-xl font-medium text-[var(--ink)]">
-              Removing noise &amp; RAG crutches
+              Removing conversation noise
             </h3>
             <p className="text-xs leading-relaxed text-[var(--ink-muted)]">
               Auditing v2 caught{" "}
@@ -519,9 +519,10 @@ export default function TrainingPage() {
               with placeholder tokens (639/3,844),{" "}
               <span className="font-mono text-[var(--ink)]">841</span> broken
               media triggers, and 48h session bleed. Cleaning those and adding
-              No-RAG{" "}
-              <code className="font-mono">persona-synth-v2</code> forced the
-              weights to carry style and persona directly.
+              synthetic{" "}
+              <code className="font-mono">persona-synth-v2</code> dialogues
+              helped the weights carry conversational style and persona
+              directly.
             </p>
           </article>
 

@@ -50,6 +50,16 @@ const SPANISH_PROBES: ProbeCard[] = [
   { category: "Right Now", text: "Qué andas haciendo ahorita?" },
 ];
 
+const MAX_BUBBLE_CHARS = 2000;
+const MAX_BUBBLES_PER_TURN = 4;
+const MAX_TURNS = 40;
+const MAX_INTENT_CHARS = 1000;
+const MAX_SYSTEM_PROMPT_CHARS = 2000;
+const MAX_FACTS_CHARS = 4000;
+const MAX_REQUEST_BYTES = 60_000;
+const MAX_COMPARE_MODELS = 6;
+const MAX_SAFE_SEED = 2_147_483_647;
+
 const DEFAULT_SYSTEM_PROMPT =
   "- Soy Kenji.\n- Vivo en México y estudio ciencia de datos.\n- Me gusta entrenar en el gym y trabajar en proyectos de IA.";
 
@@ -117,7 +127,8 @@ function SliderControl({
 }
 
 export default function Playground() {
-  const { base, token, health, configure, onUnauthorized } = useConnection();
+  const { base, token, health, healthStatus, configure, onUnauthorized } =
+    useConnection();
 
   const [history, setHistory] = useState<Exchange[]>([]);
   const [draft, setDraft] = useState("");
@@ -205,25 +216,46 @@ export default function Playground() {
     : undefined;
 
   function toggleCompareModel(modelId: string) {
-    setCompareModels((prev) => {
-      const exists = prev.includes(modelId);
-      if (exists) {
-        if (prev.length <= 1) return prev;
-        return prev.filter((id) => id !== modelId);
-      }
-      return [...prev, modelId];
-    });
+    if (pending) return;
+    if (compareModels.includes(modelId)) {
+      if (compareModels.length <= 1) return;
+      setCompareModels((prev) => prev.filter((id) => id !== modelId));
+      return;
+    }
+    const validSelected = compareModels.filter((id) =>
+      availableModels.some((m) => m.model_id === id),
+    );
+    if (validSelected.length >= MAX_COMPARE_MODELS) {
+      setError(`You can compare at most ${MAX_COMPARE_MODELS} models at once.`);
+      return;
+    }
+    setError("");
+    setCompareModels((prev) => [...prev, modelId]);
   }
 
   function addBubble() {
+    if (pending) return;
     const text = draft.trim();
-    if (!text || chips.length >= 4) return;
+    if (!text) {
+      setError("A bubble cannot be empty or whitespace-only.");
+      return;
+    }
+    if (draft.length > MAX_BUBBLE_CHARS) {
+      setError(`Each bubble must be at most ${MAX_BUBBLE_CHARS} characters.`);
+      return;
+    }
+    if (chips.length >= MAX_BUBBLES_PER_TURN) {
+      setError(`A turn can contain at most ${MAX_BUBBLES_PER_TURN} bubbles.`);
+      return;
+    }
+    setError("");
     setChips((prev) => [...prev, text]);
     setDraft("");
     composerRef.current?.focus();
   }
 
   function clearConversation() {
+    if (pending) return;
     setHistory([]);
     setChips([]);
     setDraft("");
@@ -231,8 +263,9 @@ export default function Playground() {
   }
 
   function applyProbe(probe: ProbeCard) {
+    if (pending) return;
     if (probe.bubbles && probe.bubbles.length > 1) {
-      if (probe.bubbles.length > 4) return;
+      if (probe.bubbles.length > MAX_BUBBLES_PER_TURN) return;
       setChips(probe.bubbles.slice(0, -1));
       setDraft(probe.bubbles[probe.bubbles.length - 1]);
       composerRef.current?.focus();
@@ -244,17 +277,41 @@ export default function Playground() {
   }
 
   async function sendTurn() {
+    if (pending) return;
     const bubbles = [...chips, ...(draft.trim() ? [draft.trim()] : [])];
-    if (!bubbles.length || bubbles.length > 4 || pending) return;
-    if (!compare && !activeSingleId) return;
-    if (compare && activeCompareIds.length === 0) return;
+    if (!bubbles.length || bubbles.some((bubble) => !bubble.trim())) {
+      setError("A bubble cannot be empty or whitespace-only.");
+      return;
+    }
+    if (draft.length > MAX_BUBBLE_CHARS || bubbles.some((bubble) => bubble.length > MAX_BUBBLE_CHARS)) {
+      setError(`Each bubble must be at most ${MAX_BUBBLE_CHARS} characters.`);
+      return;
+    }
+    if (bubbles.length > MAX_BUBBLES_PER_TURN) {
+      setError(`A turn can contain at most ${MAX_BUBBLES_PER_TURN} bubbles.`);
+      return;
+    }
+    if (compare) {
+      if (activeCompareIds.length === 0) return;
+      if (activeCompareIds.length > MAX_COMPARE_MODELS) {
+        setError(`You can compare at most ${MAX_COMPARE_MODELS} models at once.`);
+        return;
+      }
+    }
 
     const trimmedSeed = seedInput.trim();
     let parsedSeed: number | undefined;
     if (trimmedSeed !== "") {
       const n = Number(trimmedSeed);
-      if (!Number.isInteger(n) || n < 0) {
-        setError("Seed must be a non-negative whole number, or left blank.");
+      if (
+        !/^\d+$/.test(trimmedSeed) ||
+        !Number.isSafeInteger(n) ||
+        n < 0 ||
+        n > MAX_SAFE_SEED
+      ) {
+        setError(
+          `Seed must be a whole number between 0 and ${MAX_SAFE_SEED}, or left blank.`,
+        );
         return;
       }
       parsedSeed = n;
@@ -283,7 +340,15 @@ export default function Playground() {
           },
         ];
       })
-      .concat(contact);
+      .concat(contact)
+      .slice(-MAX_TURNS)
+      .map((turn) => ({
+        ...turn,
+        // Preserve the displayed history while bounding outbound bubble text.
+        bubbles: turn.bubbles.map((bubble) =>
+          Array.from(bubble).slice(0, MAX_BUBBLE_CHARS).join(""),
+        ),
+      }));
 
     const baseReq = {
       turns,
@@ -297,31 +362,22 @@ export default function Playground() {
       include_local_facts: !!health?.local_facts_enabled && useLocalFacts,
     };
 
+    const reqPayload = compare
+      ? { ...baseReq, model_ids: activeCompareIds }
+      : { ...baseReq, model_id: activeSingleId || "final" };
+
+    if (new TextEncoder().encode(JSON.stringify(reqPayload)).length > MAX_REQUEST_BYTES) {
+      setError("Request exceeds the 60 KB payload limit. Shorten the prompt or clear conversation history.");
+      return;
+    }
+
     setPending(contact);
     setError("");
 
     try {
       const replies = compare
-        ? (
-            await postCompare(
-              base,
-              {
-                ...baseReq,
-                model_ids: activeCompareIds,
-              },
-              token,
-            )
-          ).results
-        : [
-            await postChat(
-              base,
-              {
-                ...baseReq,
-                model_id: activeSingleId,
-              },
-              token,
-            ),
-          ];
+        ? (await postCompare(base, reqPayload, token)).results
+        : [await postChat(base, reqPayload, token)];
 
       if (!replies.length) {
         throw new Error("Inference server returned no replies.");
@@ -361,7 +417,7 @@ export default function Playground() {
   const canSend =
     !pending &&
     (chips.length > 0 || draft.trim().length > 0) &&
-    (compare ? activeCompareIds.length > 0 : Boolean(activeSingleId));
+    (!compare || activeCompareIds.length > 0);
 
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
@@ -369,15 +425,14 @@ export default function Playground() {
       <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-[var(--border)]">
         <div className="space-y-1.5 max-w-2xl">
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--ink-subtle)]">
-            Interactive Evaluation · No-RAG Spanish Decoder
+            Interactive Evaluation · From-Scratch Spanish Decoder
           </p>
           <h1 className="font-serif text-3xl sm:text-4xl font-medium tracking-tight text-[var(--ink)]">
             Conversational Playground
           </h1>
           <p className="text-sm text-[var(--ink-muted)] leading-relaxed">
             Evaluate multi-bubble Mexican Spanish replies from our 176.2M-parameter
-            Transformer trained from scratch — without Retrieval-Augmented
-            Generation.
+            Transformer trained from scratch.
           </p>
         </div>
 
@@ -434,7 +489,9 @@ export default function Playground() {
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-[var(--amber-ink)]" />
               <h2 className="text-sm font-semibold text-[var(--amber-ink)]">
-                Inference backend is currently offline or starting up
+                {healthStatus === "connecting"
+                  ? "Inference backend is warming up"
+                  : "Inference backend is currently offline"}
               </h2>
             </div>
             <p className="text-xs leading-relaxed text-[var(--amber-ink)]/90 max-w-2xl">
@@ -646,7 +703,7 @@ export default function Playground() {
                 <textarea
                   id="rt-system-prompt"
                   rows={3}
-                  maxLength={2000}
+                  maxLength={MAX_SYSTEM_PROMPT_CHARS}
                   value={systemPrompt}
                   onChange={(e) => setSystemPrompt(e.target.value)}
                   placeholder="Optional persona grounding at top of <CONTEXT> (click Default to restore)"
@@ -731,6 +788,7 @@ export default function Playground() {
                     id="rt-seed-input"
                     type="number"
                     min={0}
+                    max={MAX_SAFE_SEED}
                     step={1}
                     value={seedInput}
                     onChange={(e) => setSeedInput(e.target.value)}
@@ -751,11 +809,10 @@ export default function Playground() {
 
                 <div className="mt-3 space-y-3">
                   <p className="text-[11px] leading-relaxed text-[var(--ink-muted)] rounded-xl border border-[var(--border)] bg-[var(--bg-recessed)]/55 p-2.5">
-                    Models are trained <strong>NO-RAG</strong>. Leave empty to
-                    test native weight recall, or supply{" "}
-                    <code className="font-mono">&lt;INTENT&gt;</code> /{" "}
-                    <code className="font-mono">&lt;FACTS&gt;</code> to probe
-                    conditioning.
+                    Optional tag controls for probing{" "}
+                    <code className="font-mono">&lt;INTENT&gt;</code> or{" "}
+                    <code className="font-mono">&lt;FACTS&gt;</code> conditioning
+                    directly alongside the conversation.
                   </p>
 
                   <div>
@@ -768,6 +825,7 @@ export default function Playground() {
                     <input
                       id="rt-intent-input"
                       type="text"
+                      maxLength={MAX_INTENT_CHARS}
                       value={intent}
                       onChange={(e) => setIntent(e.target.value)}
                       placeholder="Optional response intent"
@@ -785,6 +843,7 @@ export default function Playground() {
                     <textarea
                       id="rt-facts-input"
                       rows={3}
+                      maxLength={MAX_FACTS_CHARS}
                       value={facts}
                       onChange={(e) => setFacts(e.target.value)}
                       placeholder="Optional conditioning facts"
@@ -836,9 +895,6 @@ export default function Playground() {
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="rounded-full border border-[var(--olive-border)] bg-[var(--bg-olive-wash)] px-2.5 py-0.5 font-mono text-[10px] font-medium text-[var(--olive-ink)]">
-                NO-RAG
-              </span>
               <span className="rounded-full border border-[var(--border)] bg-[var(--bg-recessed)] px-2.5 py-0.5 font-mono text-[10px] font-medium text-[var(--ink-muted)]">
                 KV-Cached
               </span>
@@ -847,7 +903,7 @@ export default function Playground() {
                   type="button"
                   onClick={clearConversation}
                   disabled={!!pending}
-                  className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)] transition cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] disabled:opacity-45 disabled:cursor-not-allowed px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)] transition cursor-pointer"
                 >
                   <XIcon className="w-3 h-3" />
                   <span>Clear</span>
@@ -1073,6 +1129,11 @@ export default function Playground() {
                     <span className="w-2 h-2 rounded-full bg-[var(--olive)] rt-dot-2" />
                     <span className="w-2 h-2 rounded-full bg-[var(--olive)] rt-dot-3" />
                   </div>
+                  {(!health || healthStatus === "connecting") && (
+                    <p className="max-w-[85%] text-xs text-[var(--ink-muted)]">
+                      Waking GPU backend (first request may take ~15–25 s)…
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -1118,10 +1179,11 @@ export default function Playground() {
                 ref={composerRef}
                 rows={2}
                 value={draft}
-                disabled={chips.length >= 4}
+                maxLength={MAX_BUBBLE_CHARS}
+                disabled={!!pending || chips.length >= MAX_BUBBLES_PER_TURN}
                 placeholder={
-                  chips.length >= 4
-                    ? "Maximum 4 incoming bubbles queued — send turn or remove a chip."
+                  chips.length >= MAX_BUBBLES_PER_TURN
+                    ? `Maximum ${MAX_BUBBLES_PER_TURN} incoming bubbles queued — send turn or remove a chip.`
                     : "Write a message in Mexican Spanish…"
                 }
                 onChange={(e) => setDraft(e.target.value)}
@@ -1139,13 +1201,13 @@ export default function Playground() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-[11px] text-[var(--ink-subtle)]">
                 Press <kbd className="font-mono px-1 py-0.5 rounded border border-[var(--border)] bg-[var(--bg-surface)]">Enter</kbd> to send ·{" "}
-                <kbd className="font-mono px-1 py-0.5 rounded border border-[var(--border)] bg-[var(--bg-surface)]">Shift+Enter</kbd> to queue bubble ({chips.length}/4)
+                <kbd className="font-mono px-1 py-0.5 rounded border border-[var(--border)] bg-[var(--bg-surface)]">Shift+Enter</kbd> to queue bubble ({chips.length}/{MAX_BUBBLES_PER_TURN})
               </p>
 
               <div className="flex items-center gap-2 ml-auto">
                 <button
                   type="button"
-                  disabled={!draft.trim() || chips.length >= 4}
+                  disabled={!draft.trim() || chips.length >= MAX_BUBBLES_PER_TURN}
                   onClick={addBubble}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:border-[var(--olive-border)] hover:bg-[var(--bg-olive-wash)]/40 disabled:opacity-45 disabled:cursor-not-allowed px-3.5 py-2 text-xs font-medium text-[var(--ink)] transition cursor-pointer"
                 >

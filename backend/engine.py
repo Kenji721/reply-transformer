@@ -57,8 +57,8 @@ REGISTRY = {
     "mixed_v2": (
         "REPLY_MIXED_V2_PATH",
         "private/luna/persona-synth-v2/pilot-mixed-v2/best/model.pt",
-        "Mixed v2 NO-RAG (176.2M)",
-        "Step 9 v3 NO-RAG baseline: 20/37 blinded Astra wins, 1.0498 Synth v2 BPB",
+        "Mixed v2 (176.2M)",
+        "Step 9 v3 mixed baseline: 20/37 blinded Astra wins, 1.0498 Synth v2 BPB",
         "sft",
     ),
     "mixed_v1": (

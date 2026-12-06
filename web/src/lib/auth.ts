@@ -1,5 +1,4 @@
 import crypto from "node:crypto";
-import { cookies } from "next/headers";
 
 export const SESSION_COOKIE_NAME = "rt_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
@@ -9,7 +8,7 @@ export function getDemoPassword(): string {
 }
 
 export function isPasswordProtected(): boolean {
-  return getDemoPassword().length > 0;
+  return false;
 }
 
 export function getBackendBaseUrl(): string {
@@ -93,8 +92,5 @@ export function verifySessionToken(
 }
 
 export async function isAuthenticatedRequest(): Promise<boolean> {
-  if (!isPasswordProtected()) return true;
-  const store = await cookies();
-  const token = store.get(SESSION_COOKIE_NAME)?.value;
-  return verifySessionToken(token);
+  return true;
 }
