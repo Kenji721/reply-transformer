@@ -1,0 +1,127 @@
+{
+  "run_name": "runpod-176m-midtrain-conv-4p4b-v1",
+  "tokenizer_path": "configs/tokenizers/byte_bpe_8k_v2.json",
+  "local_web_corpus": "data/raw/fineweb2-es-local/documents.jsonl",
+  "oasst1_dev_corpus": "data/raw/oasst1-es/dev_conversations.jsonl",
+  "extra_dev_corpora": {
+    "chatsubs_dev": "data/raw/chatsubs-es-v1/dev_dialogues.jsonl"
+  },
+  "sources": [
+    {
+      "name": "chatsubs_es_v1",
+      "manifest": "data/shards/chatsubs-es-v1/manifest.json",
+      "stage1_weight": 0.5,
+      "stage2_weight": 0.6,
+      "max_passes": 4.4,
+      "fallback_source": "fineweb2_hq_es"
+    },
+    {
+      "name": "madlad_es419_v1",
+      "manifest": "data/shards/madlad-es419-v1/manifest.json",
+      "stage1_weight": 0.15,
+      "stage2_weight": 0.12,
+      "max_passes": 4.4,
+      "fallback_source": "fineweb2_hq_es"
+    },
+    {
+      "name": "wildchat_latam_es_v1",
+      "manifest": "data/shards/wildchat-latam-es-v1/manifest.json",
+      "stage1_weight": 0.02,
+      "stage2_weight": 0.03,
+      "max_passes": 4.4,
+      "fallback_source": "chatsubs_es_v1"
+    },
+    {
+      "name": "oasst1_es",
+      "manifest": "data/shards/oasst1-es-v2/manifest.json",
+      "stage1_weight": 0.005,
+      "stage2_weight": 0.01,
+      "max_passes": 4.4,
+      "fallback_source": "fineweb2_hq_es"
+    },
+    {
+      "name": "oasst2_es",
+      "manifest": "data/shards/oasst2-es-v2/manifest.json",
+      "stage1_weight": 0.005,
+      "stage2_weight": 0.01,
+      "max_passes": 4.4,
+      "fallback_source": "fineweb2_hq_es"
+    },
+    {
+      "name": "fineweb2_hq_es",
+      "manifest": "data/shards/fineweb2-hq-es-bpe8k-3_74b/manifest.json",
+      "stage1_weight": 0.27,
+      "stage2_weight": 0.2,
+      "max_passes": null
+    },
+    {
+      "name": "wiki_es",
+      "manifest": "data/shards/wiki-es-v2/manifest.json",
+      "stage1_weight": 0.05,
+      "stage2_weight": 0.03,
+      "max_passes": null
+    }
+  ],
+  "model": {
+    "vocab_size": 8192,
+    "context": 1024,
+    "width": 768,
+    "heads": 12,
+    "layers": 24,
+    "ff_width": 2048,
+    "rope_theta": 10000.0,
+    "norm_eps": 1e-06
+  },
+  "training": {
+    "seed": 1042,
+    "micro_batch_size": 8,
+    "grad_accum_steps": 8,
+    "tokens_per_update": 65536,
+    "target_tokens": 4400000000,
+    "stage1_tokens": 3520000000,
+    "stage2_tokens": 880000000,
+    "schedule": "wsd",
+    "warmup_steps": 500,
+    "peak_lr": 0.0001,
+    "min_lr": 1e-05,
+    "betas": [
+      0.9,
+      0.95
+    ],
+    "eps": 1e-08,
+    "weight_decay": 0.1,
+    "grad_clip_norm": 1.0,
+    "checkpoint_every_tokens": 100000000,
+    "eval_milestones_tokens": [
+      250000000,
+      500000000,
+      1000000000,
+      2000000000,
+      3000000000,
+      3520000000,
+      4000000000,
+      4400000000
+    ]
+  },
+  "budget_guard": {
+    "step5_ceiling_usd": 33.51,
+    "training_ceiling_usd": 29.51,
+    "overhead_reserve_usd": 4.0,
+    "benchmark_minutes": 10,
+    "safety_buffer_fraction": 0.2,
+    "primary_gpu": "L40S-48GB",
+    "backup_gpu": "H100-SXM-80GB"
+  },
+  "eval": {
+    "eval_batch_size": 16,
+    "sample_tokens": 64,
+    "sample_temperature": 0.8,
+    "sample_top_p": 0.9,
+    "prompts": [
+      "Oye, \u00bfqu\u00e9 planes tienes para hoy en la tarde?",
+      "No s\u00e9 si ir al cine o quedarme en casa viendo una serie.",
+      "\u00bfCu\u00e1nto crees que cueste arreglar la pantalla?",
+      "Jajaja qu\u00e9 onda contigo wey, cu\u00e9ntame bien qu\u00e9 pas\u00f3."
+    ]
+  }
+}

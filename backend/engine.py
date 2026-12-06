@@ -36,8 +36,8 @@ REGISTRY = {
     "final": (
         "REPLY_FINAL_MODEL_PATH",
         "private/reply-pilot/final/best/model.pt",
-        "Final Checkpoint (176.2M)",
-        "Final post-trained model after conversational mid-training (drop-in slot)",
+        "Final Scratch Champion (176.2M · Mid-Train DPO+NLL)",
+        "4.4B conversational mid-train -> v3.1 2× SFT -> DPO+NLL (step 64): 35.8% KenjiBench-20 wins, 68.0% pass@8, 0.0% WA-40 & sealed test hard fails",
         "final",
     ),
     "dpo_nll": (
@@ -84,7 +84,7 @@ REGISTRY = {
     ),
     "midtrain_conv": (
         "REPLY_MIDTRAIN_MODEL_PATH",
-        "outputs/models/runpod-176m-midtrain-conv-4p4b-v1/checkpoints/best/model.pt",
+        "outputs/models/runpod-176m-midtrain-conv-4p4b-v1/checkpoints/final/model.pt",
         "Conversational Mid-Train Base (176.2M)",
         "Public 4.4B-token Spanish conversational mid-training checkpoint (ChatSubs + MADLAD + WildChat)",
         "midtrain",
@@ -120,24 +120,30 @@ def normalize(payload, allow_local_facts):
         if not text:
             raise RequestError("empty turn")
         normalized.append((turn["role"], text))
-    intent, facts = payload.get("intent", ""), payload.get("facts", "")
-    if not isinstance(intent, str) or not isinstance(facts, str):
-        raise RequestError("intent and facts must be strings")
+    intent, facts, system_prompt = (
+        payload.get("intent", ""),
+        payload.get("facts", ""),
+        payload.get("system_prompt", ""),
+    )
+    if not isinstance(intent, str) or not isinstance(facts, str) or not isinstance(system_prompt, str):
+        raise RequestError("intent, facts, and system_prompt must be strings")
     blocks = []
     if allow_local_facts and payload.get("include_local_facts") is True:
         catalog = json.loads((ROOT / "private/luna/persona-synth-v1/facts_catalog.json").read_text())
         blocks.extend("- " + f.get("statement", f.get("text", "")).strip() for f in catalog)
     if facts.strip():
         blocks.append(facts.strip())
-    return normalized, intent.strip(), "\n".join(blocks)
+    return normalized, intent.strip(), "\n".join(blocks), system_prompt.strip()
 
 
-def fit_prompt(tok, turns, intent, facts, max_new_tokens, context: int = 1024):
+def fit_prompt(tok, turns, intent, facts, max_new_tokens, context: int = 1024, system_prompt: str = ""):
     budget = max(1, context - max_new_tokens - 1)
+    system_prefix = f"{system_prompt}\n" if system_prompt else ""
     ids = []
     for start in range(len(turns)):
         prompt = (
             "<CONTEXT>\n"
+            + system_prefix
             + "".join(f"<{role}>\n{text}\n" for role, text in turns[start:])
             + (f"<FACTS>\n{facts}\n" if facts else "")
             + "\n<INTENT>\n"
@@ -309,7 +315,16 @@ class ReplyEngine:
         start = time.perf_counter()
         temperature, top_p, limit, seed = options
         self.load(model_id)
-        ids = fit_prompt(self.tok, *normalized, limit, context=self.model.cfg.context)
+        turns, intent, facts, system_prompt = normalized
+        ids = fit_prompt(
+            self.tok,
+            turns,
+            intent,
+            facts,
+            limit,
+            context=self.model.cfg.context,
+            system_prompt=system_prompt,
+        )
         prompt_tokens = len(ids)
         rng = np.random.default_rng(seed)
         generated = []

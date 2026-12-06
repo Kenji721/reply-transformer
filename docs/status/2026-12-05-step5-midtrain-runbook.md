@@ -1,4 +1,25 @@
-# Step 5/6 RunPod Conversational Mid-Training Runbook (`176.2M × 2.0B` WSD) · 05 December 2026
+# Spanish conversational mid-training · December 5, 2026
+
+## Completed run and local handoff
+
+The 176,198,400-parameter model completed 4,400,000,000 additional public Spanish tokens in 67,139 updates on one RunPod H100. The trainer recorded `target_reached` and the runner exited successfully on December 5 at 7:38 p.m. Mexico City time. [Final metrics](../../outputs/reports/runpod-176m-midtrain-conv-4p4b-v1/results.json) · [Runner exit](../../outputs/reports/runpod-176m-midtrain-conv-4p4b-v1/exit-status.txt)
+
+| Development BPB, 1,024-token context | Before | Final |
+| --- | ---: | ---: |
+| ChatSubs | 1.4330 | 1.1378 |
+| Web | 1.0144 | 1.0039 |
+| OpenAssistant 1 | 0.7024 | 0.7099 |
+
+Use the [final weights](../../outputs/models/runpod-176m-midtrain-conv-4p4b-v1/checkpoints/final/model.pt) and [trainer state](../../outputs/models/runpod-176m-midtrain-conv-4p4b-v1/checkpoints/final/trainer_state.json) for the local post-training handoff. Both files matched the byte counts and MD5 ETags from the persistent volume. The remote `best` and `latest` objects matched. The corresponding local aliases resolve to `final`; the earlier local copies are preserved under `previous-local-best` and `previous-local-latest`.
+
+| Artifact | Bytes | Local SHA-256 |
+| --- | ---: | --- |
+| model.pt | 729,995,303 | `5b98c2d957aa29429b602ef5b24ca0ea9d9a1db225ebce3fdf5ee2a5c6c29ee7` |
+| trainer_state.json | 61,278 | `962bdd39ba5bacbd3541ee36b392cd2237a6aaafa2d3284752ba72d373310c0f` |
+
+A strict local CPU load matched the decoder architecture and a forward pass produced finite logits. Next, use these weights as the initialization for local v3.1 2× supervised fine-tuning, then DPO+NLL and the existing KenjiBench-20 comparison. Personalization quality on this checkpoint remains to be measured.
+
+## Original 2.0B-token launch proposal
 
 **Objective:** Continue pretraining the frozen `176.2M` public Spanish base checkpoint ([model.pt](../../outputs/models/runpod-176m-4b-es-v1/checkpoints/best/model.pt), SHA-256 `c36a07219caf6808dbfc232f07f21b56afc0cd03a6e9261354370bd38cbac2a0`) for **2.0B additional tokens** on clean public Spanish conversational + LatAm corpora inside **$30 total cloud spend** (`$14.0` training budget guard, `$4.0` overhead reserve).
 

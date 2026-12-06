@@ -398,48 +398,85 @@ class ModernDecoderRunner:
         top_p: float = 0.9,
         max_new_tokens: int = 128,
     ) -> list[dict[str, Any]]:
-        """Sample multiple independent replies for one prompt in a single batched MPS/CUDA pass."""
+        """Sample multiple independent replies for one prompt using KV-cached decoding when within context."""
         if not seeds:
             return []
         prompt_ids = [BOS] + self.tok.encode(prompt_text)
         k = len(seeds)
-        seqs = [list(prompt_ids) for _ in range(k)]
         rngs = [np.random.default_rng(s) for s in seeds]
         gens: list[list[int]] = [[] for _ in range(k)]
         stopped = [False] * k
         use_bf16 = self.device.type in ("mps", "cuda")
         ctx = self.arch.context
 
-        for _ in range(max_new_tokens):
-            x = torch.tensor([seq[-ctx:] for seq in seqs], device=self.device, dtype=torch.long)
+        def _pick_token(scores: np.ndarray, rng: np.random.Generator) -> int:
+            if temperature <= 0:
+                return 1 + int(np.argmax(scores))
+            scaled = scores / temperature
+            probs = np.exp(scaled - scaled.max())
+            probs /= probs.sum()
+            order = np.argsort(probs)[::-1]
+            cutoff = int(np.searchsorted(np.cumsum(probs[order]), top_p, side="left")) + 1
+            keep = order[: max(1, cutoff)]
+            weights = probs[keep]
+            return 1 + int(rng.choice(keep, p=weights / weights.sum()))
+
+        if max_new_tokens > 0 and len(prompt_ids) + max_new_tokens <= ctx:
+            x0 = torch.tensor([prompt_ids], device=self.device, dtype=torch.long)
             with torch.autocast(self.device.type, dtype=torch.bfloat16, enabled=use_bf16):
-                logits = self.model(x)
-            scores_batch = logits[:, -1, 1:].float().cpu().numpy().astype(np.float64)
-            del logits, x
-            for i in range(k):
-                if stopped[i]:
-                    seqs[i].append(EOS)
-                    continue
-                scores = scores_batch[i]
-                if temperature <= 0:
-                    token = 1 + int(np.argmax(scores))
-                else:
-                    scaled = scores / temperature
-                    probs = np.exp(scaled - scaled.max())
-                    probs /= probs.sum()
-                    order = np.argsort(probs)[::-1]
-                    cutoff = int(np.searchsorted(np.cumsum(probs[order]), top_p, side="left")) + 1
-                    keep = order[: max(1, cutoff)]
-                    weights = probs[keep]
-                    token = 1 + int(rngs[i].choice(keep, p=weights / weights.sum()))
-                if token == EOS:
-                    stopped[i] = True
-                    seqs[i].append(EOS)
-                else:
-                    gens[i].append(token)
-                    seqs[i].append(token)
-            if all(stopped):
-                break
+                logits0, kv0 = self.model.forward_cached(x0)
+            scores0 = logits0[0, -1, 1:].float().cpu().numpy().astype(np.float64)
+            del logits0, x0
+            past_kvs = [(k_t.repeat(k, 1, 1, 1), v_t.repeat(k, 1, 1, 1)) for k_t, v_t in kv0]
+            del kv0
+            next_tokens = [EOS] * k
+            try:
+                for step in range(max_new_tokens):
+                    if step == 0:
+                        scores_batch = None
+                    else:
+                        step_x = torch.tensor([[t] for t in next_tokens], device=self.device, dtype=torch.long)
+                        with torch.autocast(self.device.type, dtype=torch.bfloat16, enabled=use_bf16):
+                            logits, past_kvs = self.model.forward_cached(step_x, past_kvs=past_kvs)
+                        scores_batch = logits[:, -1, 1:].float().cpu().numpy().astype(np.float64)
+                        del logits, step_x
+                    for i in range(k):
+                        if stopped[i]:
+                            next_tokens[i] = EOS
+                            continue
+                        scores = scores0 if step == 0 else scores_batch[i]
+                        token = _pick_token(scores, rngs[i])
+                        if token == EOS:
+                            stopped[i] = True
+                            next_tokens[i] = EOS
+                        else:
+                            gens[i].append(token)
+                            next_tokens[i] = token
+                    if all(stopped):
+                        break
+            finally:
+                del past_kvs
+        else:
+            seqs = [list(prompt_ids) for _ in range(k)]
+            for _ in range(max_new_tokens):
+                x = torch.tensor([seq[-ctx:] for seq in seqs], device=self.device, dtype=torch.long)
+                with torch.autocast(self.device.type, dtype=torch.bfloat16, enabled=use_bf16):
+                    logits = self.model(x)
+                scores_batch = logits[:, -1, 1:].float().cpu().numpy().astype(np.float64)
+                del logits, x
+                for i in range(k):
+                    if stopped[i]:
+                        seqs[i].append(EOS)
+                        continue
+                    token = _pick_token(scores_batch[i], rngs[i])
+                    if token == EOS:
+                        stopped[i] = True
+                        seqs[i].append(EOS)
+                    else:
+                        gens[i].append(token)
+                        seqs[i].append(token)
+                if all(stopped):
+                    break
 
         out: list[dict[str, Any]] = []
         for gen, st in zip(gens, stopped):

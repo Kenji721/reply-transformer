@@ -259,6 +259,7 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
 
   const isPlayground = pathname === "/";
   const isArchitecture = pathname.startsWith("/architecture");
+  const isTraining = pathname.startsWith("/training");
 
   return (
     <Connection.Provider
@@ -297,6 +298,7 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
           >
             <Link
               href="/"
+              aria-current={isPlayground ? "page" : undefined}
               className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition ${
                 isPlayground
                   ? "bg-[var(--olive)] text-white shadow-xs"
@@ -307,13 +309,25 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
             </Link>
             <Link
               href="/architecture"
+              aria-current={isArchitecture ? "page" : undefined}
               className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition ${
                 isArchitecture
                   ? "bg-[var(--olive)] text-white shadow-xs"
                   : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
               }`}
             >
-              Architecture &amp; Results
+              Architecture
+            </Link>
+            <Link
+              href="/training"
+              aria-current={isTraining ? "page" : undefined}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition ${
+                isTraining
+                  ? "bg-[var(--olive)] text-white shadow-xs"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              }`}
+            >
+              Training &amp; Benchmarks
             </Link>
             {customBase && (
               <a
@@ -378,6 +392,7 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
         <div className="md:hidden border-t border-[var(--border)] bg-[var(--bg-canvas)]/80 px-4 py-2 flex items-center gap-1.5 overflow-x-auto">
           <Link
             href="/"
+            aria-current={isPlayground ? "page" : undefined}
             className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition ${
               isPlayground
                 ? "bg-[var(--olive)] text-white"
@@ -388,13 +403,25 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
           </Link>
           <Link
             href="/architecture"
+            aria-current={isArchitecture ? "page" : undefined}
             className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition ${
               isArchitecture
                 ? "bg-[var(--olive)] text-white"
                 : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
             }`}
           >
-            Architecture &amp; Results
+            Architecture
+          </Link>
+          <Link
+            href="/training"
+            aria-current={isTraining ? "page" : undefined}
+            className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition ${
+              isTraining
+                ? "bg-[var(--olive)] text-white"
+                : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            }`}
+          >
+            Training &amp; Benchmarks
           </Link>
           {customBase && (
             <a

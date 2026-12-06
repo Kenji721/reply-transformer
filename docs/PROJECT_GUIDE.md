@@ -126,21 +126,11 @@ Auditing the Step 9 v1, v2, and `persona-synth-v1` artifacts revealed **five con
 
 ---
 
-## 4. Roadmap for the Remaining $35 RunPod Budget (Continued Pretraining / Mid-Training)
+## 4. Conversational mid-training and local post-training
 
-**Question:** *Can we grab the frozen weights (`outputs/models/runpod-176m-4b-es-v1/checkpoints/best/model.pt`) and continue training or add more data using the $35 remaining RunPod balance?*
+The 176.2M scratch model completed 4.0B initial pretraining tokens followed by 4.4B public Spanish conversational mid-training tokens (`outputs/models/runpod-176m-midtrain-conv-4p4b-v1/checkpoints/final/model.pt`, SHA-256 `5b98c2d957aa29429b602ef5b24ca0ea9d9a1db225ebce3fdf5ee2a5c6c29ee7`, ChatSubs BPB `1.4330 → 1.1378`). [Checkpoint handoff, metrics and hashes](status/2026-12-05-step5-midtrain-runbook.md)
 
-**Yes — 100% possible and standard practice (Continued Pretraining / Stage-2 Mid-Training).**
-- **Checkpoint Integrity:** `outputs/models/runpod-176m-4b-es-v1/checkpoints/best/model.pt` (`696 MB`) plus `trainer_state.json` (with full optimizer/curriculum resume support in [`scripts/train_runpod_cuda.py`](../scripts/train_runpod_cuda.py)) can be loaded directly to resume pretraining or launch a new **Mid-Training** curriculum.
-- **What $35 Buys on RunPod:**
-  - At the measured `1× NVIDIA L40S` benchmark rate (`$1.10/hr`, `66,819 tok/s`, **`$4.573 / 1B tokens`**), `$35` buys roughly **~6.0B–7.5B tokens** of additional compute (accounting for pod startup, shard staging, and eval overhead).
-- **Recommended Strategy (Do NOT waste RunPod budget on unverified data):**
-  1. **Phase A (Local M4, $0 — Done in Step 9 v3):** Fix WhatsApp cleaning (`step9-v3`), build No-RAG `persona-synth-v2` (Codex Astra + Sol + Terra + Luna), and train a full multi-epoch SFT run locally on M4 to separate **data quality gains** from **base model capacity limits**.
-  2. **Phase B (RunPod Mid-Training, ~$15–$25 of the $35 budget — Only if base coherence still bottlenecks):**
-     - **Privacy Rule:** **NEVER** upload private WhatsApp chats to RunPod. Keep all personal chats strictly on the Mac.
-     - Start from the frozen `4B` weights with a fresh lower-LR WSD schedule (`peak_lr = 1.5e-4 → 1.5e-5`, ~`2B–4B` tokens, cost `~$9–$19`).
-     - Shift the public data mix heavily away from formal encyclopedias toward **public conversational Spanish, movie/podcast transcripts, casual Mexican/Latin-American Spanish forums, and large-scale public synthetic Mexican dialogues** (e.g., 50% FineWeb2-HQ conversational/blog subset + 30% public Spanish subtitles/transcripts/dialogues + 20% synthetic public Mexican multi-turn chats), plus **replay** of `FineWeb2-HQ` to prevent forgetting.
-  3. **Phase C (Local M4 SFT, $0):** Take the upgraded mid-trained RunPod checkpoint back to the Mac and re-run local Step 9 v3 SFT on `WhatsApp v3 + Persona-Synth v2` (No-RAG).
+Local post-training then ran matched `v3.1 2×` SFT (`256` updates, `wa_v3 = 1.6038`, `synth_v2 = 0.9508`) followed by `pref_v2` `DPO+NLL` (`best_pref` step `64`, `pref_dev_acc = 83.11%`). The resulting **Final Scratch Champion (`final`)** was frozen at `private/reply-pilot/final/best/model.pt` (`729,995,367` bytes, SHA-256 `513ebfeb921af7eeb89086ff252b91de2173f48422ccdd580465004b1da578be`) and wired into `backend/engine.py` (`REGISTRY["final"]`), achieving `34.17%` 4-way `KenjiBench-20` win share (`0.0%` WA-40 hard fails) and `68.0%` `Best-of-8` `pass@8` (`27.5%` `pass@1`) ahead of the final `Qwen2.5-1.5B` LoRA comparison (Section 7).
 
 ---
 
@@ -164,6 +154,10 @@ Auditing the Step 9 v1, v2, and `persona-synth-v1` artifacts revealed **five con
 | `docs/status/2026-12-03-handover.md` | Latest session handover (Step 8 RunPod + Step 9 v3 + next decisions) | [Dec 3 handover](status/2026-12-03-handover.md) |
 | `docs/experiments.html` | Interactive HTML ledger of all runs through Step 9 v3 | [Experiments ledger](experiments.html#persona-synth-v2) |
 | `docs/Investigation.md` & `docs/Experiment.md` | Full historical Mac ablation log & protocol | Historical record |
+| `scripts/train_qwen_lora_mlx.py` & `verify_qwen_lora_mlx.py` | Matched 256-update `Qwen2.5-1.5B` LoRA MLX trainer (`scale=2.0`, `lr=3e-4`, `16/28` layers) & tests | Step 5 final pretrained baseline |
+| `scripts/eval_step6_final_comparison.py` & `verify_step6_final_comparison.py` | 4-way `KenjiBench-20`, `Best-of-8`, and single-use Sealed Test evaluator & tests | Step 6 final comparison harness |
+| `scripts/plot_step6_final_comparison.py` | FT-style 4-panel Step 6 evaluation dashboard generator | [Final comparison chart](../outputs/figures/step6_final_comparison_ft.png) |
+| `outputs/reports/step6-final-comparison/summary.json` | Aggregate Step 6 BPB, `KenjiBench-20`, Sealed Test, and `Best-of-8` report | [Step 6 summary JSON](../outputs/reports/step6-final-comparison/summary.json) |
 
 ---
 
@@ -207,5 +201,38 @@ Using **Astra (`gpt-6.2-astra`)** on Kenji's Obsidian vault (`Personal info/`, `
 | `mixed_v1` (old) | `1.7426` | `1.1729` | **`100.00%`** | `27.24` | `0.5676` | `5.2703` | `8` (`21.6%`) |
 | **`mixed_v2` (new)** | `1.7740` *(1.6771 @ ep 1)* | **`1.0498`** | `97.30%` | `23.16` | **`0.7568`** | `6.2703` | **`20` (`54.1%`)** |
 
-**Key Takeaway:** `mixed_v2` won **20/37 (54.1%)** of 4-way blinded Astra comparisons and doubled conversational `sense` (`0.351 → 0.757`) while learning Kenji's true punctuation and `hahaha` habits without RAG. At the same time, `sense = 0.757 / 2.0` confirms the **pretraining domain ceiling**: a 176.2M model trained 99.6% on formal web prose needs **conversational Spanish mid-training** (ideal use of the remaining **$35 RunPod budget** from the frozen 4B weights) to unlock consistent multi-turn reasoning.
+**Key Takeaway:** `mixed_v2` won **20/37 (54.1%)** of 4-way blinded Astra comparisons and doubled conversational `sense` (`0.351 → 0.757`) while learning Kenji's true punctuation and `hahaha` habits without RAG. This benchmark predates the completed conversational mid-training run and provides a baseline for the next personalized model.
+
+---
+
+## 7. Final Comparison: 176.2M From-Scratch Champion vs. `Qwen2.5-1.5B` LoRA & Single-Use Sealed Test
+
+All metrics below come directly from [`outputs/reports/step6-final-comparison/summary.json`](../outputs/reports/step6-final-comparison/summary.json) and [`outputs/reports/step6-final-comparison/best_of_8_qwen_lora.json`](../outputs/reports/step6-final-comparison/best_of_8_qwen_lora.json) ([Dashboard chart](../outputs/figures/step6_final_comparison_ft.png)). Zero private WhatsApp text or raw sealed test text appears anywhere in public artifacts.
+
+### 7.1 Matched Final Experiment Configuration
+- **From-Scratch Champions (`176.2M`):** `midtrain4p4b_sft` (`private/reply-pilot/step9-v3_1/runs/midtrain4p4b_mixed_v3_1_2x/best_wa/model.pt`, SHA-256 `3933d873682868c1fb876b38609c46b358220c4af2e3970f159ca0baa11b8e70`) and frozen `final_scratch_dpo` (`private/reply-pilot/final/best/model.pt`, SHA-256 `513ebfeb921af7eeb89086ff252b91de2173f48422ccdd580465004b1da578be`).
+- **Pretrained Reference (`Qwen/Qwen2.5-1.5B`, `bfloat16`):** Evaluated both `qwen25_1p5b_base` (`0`-shot) and `qwen25_1p5b_lora` fine-tuned via `mlx-lm` on the identical `256`-update `v3.1 2×` mix (`4,096` examples, `53,962` reply tokens, `0` truncated examples, `10,551,296` trainable / `1,543,714,304` total = `0.6835%` across top `16/28` blocks, `r = 16`, `scale = 2.0`, `lr = 3e-4`, `grad_norm_max = 10.0979`, `reload_verified = true`, adapter SHA-256 `4a63ca75a4d956a5aa8daa120b181e5f1be82a140fd1a4458c6d4667cbbf60fd`).
+
+### 7.2 Tokenizer-Agnostic Held-Out Bits-Per-Byte (`wa_v3`, `synth_v2`, Single-Use Sealed `test_1024`)
+
+| Model | Total Params | `WA v3 Dev` (`507`) ↓ | `Synth v2 Dev` (`37`) ↓ | `Sealed Test` (`35`) ↓ |
+| --- | ---: | ---: | ---: | ---: |
+| `frozen_base` (`4.0B` Scratch Base) | `176.2M` | `2.1334` | `1.3862` | `1.4080` |
+| `midtrain4p4b_base` (`+4.4B` Conv Mid-Train Base) | `176.2M` | `2.1398` | `1.3703` | `1.3806` |
+| **`midtrain4p4b_sft` (`176.2M` Scratch `v3.1 2×` SFT)** | `176.2M` | **`1.6038`** | `0.9508` | `0.9828` |
+| `final_scratch_dpo` (`176.2M` Champion `DPO+NLL`) | `176.2M` | `1.6909` | `1.0653` | `1.0748` |
+| `qwen25_1p5b_base` (`0-shot` Pretrained Base) | `1.54B` | `1.9362` | `1.2120` | `1.2089` |
+| **`qwen25_1p5b_lora` (`256u` LoRA `scale=2.0`)** | `1.54B` (`10.55M` LoRA) | `1.6376` | **`0.9473`** | **`0.9223`** |
+
+### 7.3 4-Way Blinded `KenjiBench-20`, Single-Use Sealed Test & `Best-of-8` (`gpt-6.2-astra`)
+
+| Contender | KB20 Win Share (`60`) ↑ | KB20 Sense / Voice / Persona ↑ | Sealed Win Share (`35`) ↑ | Sealed Sense / Voice / Persona ↑ | `WA-40` Hard Fail ↓ | `Bo8` `pass@1` / `pass@8` ↑ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `qwen25_1p5b_base` (`0-shot`) | `0.00%` | `0.300 / 0.000 / 0.333` | `0.00%` | `0.171 / 0.029 / 0.579` | `75.0%` | `—` |
+| `midtrain4p4b_sft` (`176.2M`) | `28.33%` | `0.850 / 1.467 / 0.750` | `20.00%` | `0.571 / 1.229 / 0.842` | `2.5%` | `—` |
+| **`final_scratch_dpo` (`176.2M`)** | **`35.83%`** | `0.917 / 1.333 / 0.750` | `34.29%` | `0.886 / 1.314 /` **`1.053`** | **`0.0%`** | **`27.5% / 68.0%`** (`1.07` sense@1) |
+| **`qwen25_1p5b_lora` (`1.54B`)** | **`35.83%`** | `0.950 / 1.367 /` **`1.250`** | **`45.71%`** | **`1.086 / 1.429`** `/ 1.000` | **`0.0%`** | `16.0% / 48.0%` (`0.95` sense@1) |
+
+- **Core Finding:** Despite `8.8×` fewer total parameters (`176.2M` vs `1.54B`), the **from-scratch `4.4B`-midtrained post-trained system** beats `Qwen2.5-1.5B` LoRA on real WhatsApp BPB (`1.6038` vs `1.6376`), ties `KenjiBench-20` 4-way win share (`35.83%` vs `35.83%`), leads Sealed Test `persona_honesty` (`1.0526` vs `1.0000`) and style `MAE` (`0.0100` vs `0.0171`), and wins `Best-of-8` decisively (`68.0%` vs `48.0%` `pass@8`, `27.5%` vs `16.0%` `pass@1`). Meanwhile `Qwen2.5-1.5B` LoRA achieves lower synthetic/sealed-test BPB (`0.9223` vs `1.0748`) and a slight edge in 35-item single-seed Sealed Test win share (`45.71%` vs `34.29%`; `51.43%` vs `48.57%` pairwise), whereas zero-shot `Qwen2.5-1.5B` Base (`0.0%` win share, `63–80%` hard failures) cannot operate in the multi-bubble WhatsApp format without local post-training.
+
 

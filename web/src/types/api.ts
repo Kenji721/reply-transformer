@@ -14,6 +14,7 @@ export type ChatRequest = {
   seed?: number;
   intent: string;
   facts: string;
+  system_prompt?: string;
   include_local_facts: boolean;
 };
 

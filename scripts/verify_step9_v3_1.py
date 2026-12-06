@@ -19,7 +19,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from preprocess_step9_pilot_v3_1 import OUT as V3_1_DIR, tests as v3_1_tests  # noqa: E402
 from preprocess_step9_pilot_v2 import JP, MEDIA  # noqa: E402
 from reply_transformer.modern_decoder import ModernDecoder, ModernDecoderConfig  # noqa: E402
-from train_step9_v3_1 import sort_window_by_length, verify_manifest  # noqa: E402
+from smoke_step9_supervised import sha  # noqa: E402
+from train_step9_v3_1 import BASE, BASE_SHA, resolve_init_checkpoint, sort_window_by_length, verify_manifest  # noqa: E402
 
 
 def test_preprocessing_outputs() -> None:
@@ -120,10 +121,32 @@ def test_decay_groups_and_sorted_gradient_equivalence() -> None:
         assert torch.allclose(gu, gs, atol=1e-6, rtol=1e-5), f"max diff={(gu - gs).abs().max().item()}"
 
 
+def test_resolve_init_checkpoint() -> None:
+    default_path, default_sha = resolve_init_checkpoint(None)
+    assert default_path == BASE.resolve()
+    assert default_sha == BASE_SHA
+
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        ckpt = d / "custom_init.pt"
+        ckpt.write_bytes(b"midtrain-test-payload")
+        resolved, got_sha = resolve_init_checkpoint(ckpt)
+        assert resolved == ckpt.resolve()
+        assert got_sha == sha(ckpt)
+
+        missing = d / "does_not_exist.pt"
+        try:
+            resolve_init_checkpoint(missing)
+            raise AssertionError("Expected FileNotFoundError on missing init checkpoint")
+        except FileNotFoundError:
+            pass
+
+
 def main() -> None:
     test_preprocessing_outputs()
     test_mix_manifest_and_verify()
     test_decay_groups_and_sorted_gradient_equivalence()
+    test_resolve_init_checkpoint()
     print("All Step 9 v3.1 verification tests passed.", flush=True)
 
 

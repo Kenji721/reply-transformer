@@ -95,8 +95,17 @@ def is_synth_row(row: dict) -> bool:
     return "synth" in status or gid.startswith("synth-")
 
 
+def resolve_init_checkpoint(init_from: Path | None) -> tuple[Path, str]:
+    """Resolve the initialization checkpoint path (defaulting to frozen BASE) and compute its SHA-256."""
+    path = init_from.resolve() if init_from is not None else BASE.resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"Initialization checkpoint not found: {path}")
+    return path, sha(path)
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--init-from", type=Path, default=None, help="Initialization checkpoint (defaults to frozen 4.0B BASE)")
     p.add_argument("--train-file", type=Path, required=True)
     p.add_argument("--manifest-file", type=Path, default=None)
     p.add_argument("--train-manifest-dir", type=Path, default=None)
@@ -121,6 +130,8 @@ def main() -> None:
     assert sha(BASE) == BASE_SHA and sha(TOKENIZER) == TOKENIZER_SHA
     assert a.micro_batch >= 1 and a.grad_accum >= 1
     eff_batch = a.micro_batch * a.grad_accum
+    init_ckpt, init_sha_before = resolve_init_checkpoint(a.init_from)
+    init_ckpt_label = str(init_ckpt.relative_to(ROOT)) if init_ckpt.is_relative_to(ROOT) else str(init_ckpt)
 
     train_path = a.train_file.resolve()
     if a.manifest_file is not None:
@@ -160,7 +171,7 @@ def main() -> None:
             assert len(x) <= 1024 and sum(t != -100 for t in y) == row["reply_tokens"] + 1
             data.append((x, y, row["reply_tokens"], is_synth_row(row)))
 
-    model = load_model(a.resume_from / "model.pt" if a.resume_from else BASE, device_str=a.device)
+    model = load_model(a.resume_from / "model.pt" if a.resume_from else init_ckpt, device_str=a.device)
     opt = torch.optim.AdamW(model.param_groups(a.weight_decay), lr=a.lr, betas=(0.9, 0.95))
 
     updates_per_epoch = math.ceil(len(data) / eff_batch)
@@ -181,6 +192,8 @@ def main() -> None:
     random.shuffle(order)
     s = dict(
         status="step9_v3_1_ablation",
+        init_checkpoint=init_ckpt_label,
+        init_checkpoint_sha256=init_sha_before,
         update_step=0,
         epoch=0,
         sample_cursor=0,
@@ -220,6 +233,9 @@ def main() -> None:
     if a.resume_from:
         s = json.loads((a.resume_from / "trainer_state.json").read_text(encoding="utf-8"))
         assert s["train_sha256"] == sha(train_path)
+        assert s.get("init_checkpoint_sha256", BASE_SHA) == init_sha_before
+        s.setdefault("init_checkpoint", init_ckpt_label)
+        s.setdefault("init_checkpoint_sha256", init_sha_before)
         opt.load_state_dict(torch.load(a.resume_from / "optimizer.pt", map_location="cpu", weights_only=True))
         sched.load_state_dict(s["scheduler"])
         if a.device == "mps":
@@ -285,16 +301,20 @@ def main() -> None:
         )
         s["dev_eval_curve"].append(entry)
         print("dev", json.dumps(entry), flush=True)
-        if s["best_wa_bpb"] is None or wa_bpb < s["best_wa_bpb"]:
-            s.update(best_wa_bpb=wa_bpb, best_wa_step=s["update_step"])
-            checkpoint("best_wa", False)
-        if s["best_synth_bpb"] is None or sy_bpb < s["best_synth_bpb"]:
-            s.update(best_synth_bpb=sy_bpb, best_synth_step=s["update_step"])
-            checkpoint("best_synth", False)
-        if s["best_combined_bpb"] is None or combined < s["best_combined_bpb"]:
-            s.update(best_combined_bpb=combined, best_combined_step=s["update_step"])
-            checkpoint("best_combined", False)
-        checkpoint("latest", True)
+        if s["update_step"] > 0:
+            if s["best_wa_bpb"] is None or wa_bpb < s["best_wa_bpb"]:
+                s.update(best_wa_bpb=wa_bpb, best_wa_step=s["update_step"])
+                checkpoint("best_wa", False)
+            if s["best_synth_bpb"] is None or sy_bpb < s["best_synth_bpb"]:
+                s.update(best_synth_bpb=sy_bpb, best_synth_step=s["update_step"])
+                checkpoint("best_synth", False)
+            if s["best_combined_bpb"] is None or combined < s["best_combined_bpb"]:
+                s.update(best_combined_bpb=combined, best_combined_step=s["update_step"])
+                checkpoint("best_combined", False)
+            checkpoint("latest", True)
+
+    if s["update_step"] == 0 and not s["dev_eval_curve"]:
+        evaluate()
 
     while s["update_step"] < target_step and s["epoch"] < a.epochs:
         if s["update_step"] > start_step and time.monotonic() - start >= a.max_minutes * 60.0:
@@ -399,6 +419,9 @@ def main() -> None:
 
     public_retention = {}
     if not a.skip_public and (out / "best_wa/model.pt").is_file():
+        del model, opt
+        if a.device == "mps":
+            torch.mps.empty_cache()
         cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
         best_model = load_model(out / "best_wa/model.pt", device_str=a.device)
         best_model.eval()
@@ -406,17 +429,25 @@ def main() -> None:
             torch.mps.empty_cache()
         _, web = load_fixed_local_split(ROOT / cfg["local_web_corpus"])
         oasst = [json.loads(line) for line in (ROOT / cfg["oasst1_dev_corpus"]).read_text(encoding="utf-8").splitlines() if line.strip()]
+        dev_corpora = [("web", web), ("oasst", oasst)]
+        chatsubs_path = ROOT / "data/raw/chatsubs-es-v1/dev_dialogues.jsonl"
+        if chatsubs_path.is_file():
+            chatsubs = [json.loads(line) for line in chatsubs_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+            dev_corpora.append(("chatsubs_dev", chatsubs))
         with torch.inference_mode():
-            for name, docs in (("web", web), ("oasst", oasst)):
+            for name, docs in dev_corpora:
                 windows, counts, _ = build_windows(tok, docs, 1024)
                 res = evaluate_windows_torch(best_model, windows, counts, 8, dev_obj, s["bf16"])
                 public_retention[f"{name}_1024"] = counts | res
 
     after = sha(BASE)
+    init_sha_after = sha(init_ckpt)
     assert after == BASE_SHA
+    assert init_sha_after == init_sha_before
     report = {
         k: s[k]
         for k in (
+            "init_checkpoint",
             "train_file",
             "train_sha256",
             "manifest_sha256",
@@ -452,6 +483,8 @@ def main() -> None:
         skip_public=a.skip_public,
         base_checkpoint_sha256_before=BASE_SHA,
         base_checkpoint_sha256_after=after,
+        init_checkpoint_sha256_before=init_sha_before,
+        init_checkpoint_sha256_after=init_sha_after,
         dtype="torch.float32",
         autocast_dtype="torch.bfloat16" if s["bf16"] else None,
         updates=s["update_step"],

@@ -6,6 +6,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 import sys
+import tempfile
 
 import numpy as np
 import torch
@@ -14,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from build_step4_pref_data import file_sha256, verify_prerequisites  # noqa: E402
 from reply_transformer.benchmark import ModernDecoderRunner  # noqa: E402
 from reply_transformer.modern_decoder import ModernDecoder, ModernDecoderConfig  # noqa: E402
 from reply_transformer.tokenization import BOS, EOS  # noqa: E402
@@ -133,12 +135,47 @@ def test_batched_sampling_smoke() -> None:
     runner.tok = _DummyTok()
     runner.model = ModernDecoder(cfg).eval()
 
-    out = runner.sample_replies_batch("<CONTEXT>\n<WRITER>\nhola\n<REPLY>\n", seeds=(101, 102, 103, 104), max_new_tokens=6)
+    prompt = "<CONTEXT>\n<WRITER>\nhola\n<REPLY>\n"
+    seeds = (101, 102, 103, 104)
+    out = runner.sample_replies_batch(prompt, seeds=seeds, temperature=0.7, top_p=0.9, max_new_tokens=6)
     assert len(out) == 4
-    for rec in out:
+    for seed, rec in zip(seeds, out):
         assert set(rec.keys()) == {"reply", "tokens", "stopped_on_eos", "bubbles"}
         assert isinstance(rec["stopped_on_eos"], bool)
         assert rec["tokens"] <= 6
+        ref = runner.sample_reply(prompt, seed=seed, temperature=0.7, top_p=0.9, max_new_tokens=6)
+        assert rec == ref, f"KV-cached batch mismatch vs sample_reply (stochastic): {rec} != {ref}"
+
+    greedy_batch = runner.sample_replies_batch(prompt, seeds=(1, 2), temperature=0.0, max_new_tokens=6)
+    greedy_ref = runner.sample_reply(prompt, seed=1, temperature=0.0, max_new_tokens=6)
+    assert greedy_batch[0] == greedy_batch[1] == greedy_ref, f"KV-cached greedy mismatch: {greedy_batch} != {greedy_ref}"
+
+    # Force sliding-window fallback when prompt + max_new_tokens > context (64)
+    fallback_batch = runner.sample_replies_batch(prompt, seeds=(101, 102), temperature=0.7, top_p=0.9, max_new_tokens=60)
+    for seed, rec in zip((101, 102), fallback_batch):
+        ref = runner.sample_reply(prompt, seed=seed, temperature=0.7, top_p=0.9, max_new_tokens=60)
+        assert rec == ref, f"Sliding-window fallback mismatch: {rec} != {ref}"
+
+
+def test_verify_prerequisites_sha_override() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        ckpt = d / "custom_sft.pt"
+        ckpt.write_bytes(b"custom-midtrain-sft")
+        expected = file_sha256(ckpt)
+        assert verify_prerequisites(init_ckpt=ckpt, expected_init_sha=expected) == expected
+
+        try:
+            verify_prerequisites(init_ckpt=ckpt, expected_init_sha="0" * 64)
+            raise AssertionError("Expected AssertionError on mismatched init SHA")
+        except AssertionError:
+            pass
+
+        try:
+            verify_prerequisites(init_ckpt=d / "missing.pt", expected_init_sha=None)
+            raise AssertionError("Expected FileNotFoundError on missing init checkpoint")
+        except FileNotFoundError:
+            pass
 
 
 def main() -> None:
@@ -146,6 +183,7 @@ def main() -> None:
     test_padded_sequence_avg_logp_matches_unpadded()
     test_dpo_and_simpo_gradients_and_sorting_invariance()
     test_batched_sampling_smoke()
+    test_verify_prerequisites_sha_override()
     print("All Step 4 preference verification tests passed.", flush=True)
 
 

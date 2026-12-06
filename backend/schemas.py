@@ -30,6 +30,7 @@ class GenerationRequest(StrictModel):
     seed: int | None = Field(None, ge=0)
     intent: str = Field("", max_length=1000)
     facts: str = Field("", max_length=4000)
+    system_prompt: str = Field("", max_length=2000)
     include_local_facts: bool = False
 
 

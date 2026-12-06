@@ -32,7 +32,7 @@ def main() -> int:
         "--models",
         nargs="+",
         choices=tuple(REGISTRY.keys()),
-        default=["dpo_nll", "frozen_base"],
+        default=["final", "midtrain_conv", "frozen_base"],
         help="Checkpoint IDs from backend.engine.REGISTRY to upload.",
     )
     parser.add_argument(

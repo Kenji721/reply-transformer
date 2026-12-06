@@ -268,15 +268,24 @@ def score_sequences_avg_logp(
     return out
 
 
-def verify_prerequisites() -> None:
+def verify_prerequisites(
+    init_ckpt: Path = INIT_CKPT_PATH,
+    expected_init_sha: str | None = INIT_CKPT_SHA,
+) -> str:
+    """Verify frozen tokenizer, base weights, isolated training data, and init checkpoint SHA."""
     assert file_sha256(TOKENIZER_PATH) == TOKENIZER_SHA, "Tokenizer SHA mismatch"
     assert file_sha256(FROZEN_BASE_PATH) == FROZEN_BASE_SHA, "Frozen base SHA mismatch"
-    assert file_sha256(INIT_CKPT_PATH) == INIT_CKPT_SHA, "Init mixed_v3_1_2x checkpoint SHA mismatch"
+    if not init_ckpt.is_file():
+        raise FileNotFoundError(f"Init checkpoint not found: {init_ckpt}")
+    init_sha = file_sha256(init_ckpt)
+    if expected_init_sha is not None:
+        assert init_sha == expected_init_sha, f"Init checkpoint SHA mismatch: {init_sha} != {expected_init_sha}"
     mix_manifest = json.loads(MIX_MANIFEST_PATH.read_text(encoding="utf-8"))
     assert mix_manifest["holdout_groups_seen"] == 0
     assert mix_manifest["holdout_example_id_overlap"] == 0
     assert file_sha256(WA_TRAIN_PATH) == mix_manifest["output_sha256"][WA_TRAIN_PATH.name]
     assert file_sha256(SYNTH_TRAIN_PATH) == mix_manifest["output_sha256"][SYNTH_TRAIN_PATH.name]
+    return init_sha
 
 
 def valid_pair_tokens(
@@ -302,12 +311,24 @@ def valid_pair_tokens(
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--device", choices=("mps", "cpu"), default="mps")
+    p.add_argument("--init-checkpoint", type=Path, default=INIT_CKPT_PATH)
+    p.add_argument("--expected-init-sha", type=str, default=None)
+    p.add_argument("--output-dir", type=Path, default=PREF_OUT_DIR)
+    p.add_argument("--status", type=str, default="step4_pref_v1")
+    p.add_argument("--astra-workers", type=int, default=3)
     args = p.parse_args()
 
     os.umask(0o077)
-    verify_prerequisites()
-    PREF_OUT_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
-    PREF_OUT_DIR.chmod(0o700)
+    init_ckpt = args.init_checkpoint.resolve()
+    expected_init_sha = (
+        args.expected_init_sha
+        if args.expected_init_sha is not None
+        else (INIT_CKPT_SHA if init_ckpt == INIT_CKPT_PATH.resolve() else None)
+    )
+    init_sha = verify_prerequisites(init_ckpt=init_ckpt, expected_init_sha=expected_init_sha)
+    out_dir = args.output_dir.resolve()
+    out_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    out_dir.chmod(0o700)
 
     synth_rows = load_jsonl(SYNTH_TRAIN_PATH)
     wa_rows = load_jsonl(WA_TRAIN_PATH)
@@ -331,11 +352,11 @@ def main() -> None:
         assert r["group_id"] not in wa_forbidden_gids
 
     t0 = time.monotonic()
-    runner = ModernDecoderRunner(INIT_CKPT_PATH, CONFIG_PATH, TOKENIZER_PATH, device=args.device)
+    runner = ModernDecoderRunner(init_ckpt, CONFIG_PATH, TOKENIZER_PATH, device=args.device)
     try:
         # --- Source 1: Clean Synthetic On-Policy Rollouts (384 rows x 4 seeds) ---
         synth_eligible = [r for r in synth_rows if r["prompt_tokens_1024"] <= 900]
-        synth_rollout_cache = PREF_OUT_DIR / "synth_rollouts_cache.json"
+        synth_rollout_cache = out_dir / "synth_rollouts_cache.json"
         if synth_rollout_cache.is_file():
             synth_rollouts = json.loads(synth_rollout_cache.read_text(encoding="utf-8"))
             print(f"[pref Source 1] Loaded cached synth rollouts ({len(synth_rollouts)})", flush=True)
@@ -379,7 +400,7 @@ def main() -> None:
         profile = json.loads(PERSONA_PROFILE_PATH.read_text(encoding="utf-8"))
         facts_compact = [{"id": f["id"], "category": f["category"], "casual_es": f["casual_es"]} for f in profile["facts"]]
         voice_rules = profile["voice_rules"]
-        chunk_dir = PREF_OUT_DIR / "synth_astra_chunks"
+        chunk_dir = out_dir / "synth_astra_chunks"
         chunk_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         chunk_dir.chmod(0o700)
 
@@ -405,8 +426,8 @@ def main() -> None:
                 pending.append((ci, cpath, judge_items[ci * 16 : (ci + 1) * 16]))
 
         if pending:
-            print(f"[pref Source 1] Astra scoring {len(pending)}/{n_chunks} chunks (workers=3)...", flush=True)
-            with ThreadPoolExecutor(max_workers=3) as pool:
+            print(f"[pref Source 1] Astra scoring {len(pending)}/{n_chunks} chunks (workers={args.astra_workers})...", flush=True)
+            with ThreadPoolExecutor(max_workers=args.astra_workers) as pool:
                 futs = {
                     pool.submit(score_synth_chunk_astra, ch, facts_compact, voice_rules, 4): (ci, cp)
                     for ci, cp, ch in pending
@@ -520,7 +541,7 @@ def main() -> None:
             if len(wa_onpolicy_selected) == 400:
                 break
 
-        wa_rollout_cache = PREF_OUT_DIR / "wa_rollouts_cache.json"
+        wa_rollout_cache = out_dir / "wa_rollouts_cache.json"
         if wa_rollout_cache.is_file():
             wa_rollouts = json.loads(wa_rollout_cache.read_text(encoding="utf-8"))
             print(f"[pref Source 2a] Loaded cached WA rollouts ({len(wa_rollouts)})", flush=True)
@@ -658,7 +679,8 @@ def main() -> None:
                 neg_seqs.append((sx, sy))
                 neg_meta.append((t_idx, cand))
 
-        print(f"[pref Source 2b] Scoring {len(neg_seqs)} candidate context mismatches with mixed_v3_1_2x...", flush=True)
+        init_label = init_ckpt.parent.parent.name
+        print(f"[pref Source 2b] Scoring {len(neg_seqs)} candidate context mismatches with {init_label}...", flush=True)
         neg_scores = score_sequences_avg_logp(runner, neg_seqs, batch_size=16)
 
         best_neg_by_target: dict[int, tuple[float, dict[str, Any]]] = {}
@@ -747,8 +769,8 @@ def main() -> None:
     assert len((tr_wa_gids | dv_wa_gids) & wa_forbidden_gids) == 0
     assert len((tr_syn_eids | dv_syn_eids) & synth_forbidden_eids) == 0
 
-    train_path = PREF_OUT_DIR / "pref_train.jsonl"
-    dev_path = PREF_OUT_DIR / "pref_dev.jsonl"
+    train_path = out_dir / "pref_train.jsonl"
+    dev_path = out_dir / "pref_dev.jsonl"
     atomic_write(train_path, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in train_pairs))
     atomic_write(dev_path, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in dev_pairs))
 
@@ -756,11 +778,11 @@ def main() -> None:
     dev_ref_margin = sum(p["ref_avg_logp_w"] - p["ref_avg_logp_l"] for p in dev_pairs) / len(dev_pairs)
 
     manifest = {
-        "status": "step4_pref_v1",
+        "status": args.status,
         "holdout_groups_seen": 0,
         "holdout_example_id_overlap": 0,
-        "ref_checkpoint_path": str(INIT_CKPT_PATH.relative_to(ROOT)),
-        "ref_checkpoint_sha256": INIT_CKPT_SHA,
+        "ref_checkpoint_path": str(init_ckpt.relative_to(ROOT)) if init_ckpt.is_relative_to(ROOT) else str(init_ckpt),
+        "ref_checkpoint_sha256": init_sha,
         "tokenizer_sha256": TOKENIZER_SHA,
         "total_pairs": len(all_pairs),
         "train_pairs": len(train_pairs),
@@ -779,7 +801,7 @@ def main() -> None:
             dev_path.name: file_sha256(dev_path),
         },
     }
-    atomic_write(PREF_OUT_DIR / "pref_manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+    atomic_write(out_dir / "pref_manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
     print(json.dumps(manifest, indent=2, ensure_ascii=False), flush=True)
 
 

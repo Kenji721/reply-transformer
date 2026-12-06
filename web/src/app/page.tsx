@@ -22,22 +22,36 @@ import {
 type ProbeCard = {
   category: string;
   text: string;
+  bubbles?: string[];
 };
 
 const SPANISH_PROBES: ProbeCard[] = [
-  { category: "Identity · No-RAG", text: "Hola, ¿quién eres?" },
-  { category: "Goals · No-RAG", text: "¿Cuál es tu sueño?" },
+  { category: "Casual Check-in", text: "Qué onda we, cómo andas?" },
   {
-    category: "Daily Life",
-    text: "¿Qué haces normalmente los fines de semana?",
+    category: "Confirming Time",
+    text: "Oye a qué hora quedamos siempre? A las 7 o a las 8?",
   },
   {
-    category: "Plans · Multi-turn",
-    text: "¿Nos vemos este sábado para caminar?",
+    category: "Weekend Plans",
+    text: "Oye nos vemos mañana para comer tacos o qué?",
   },
-  { category: "Casual MX", text: "Oye qué onda, cómo te fue hoy?" },
-  { category: "Preferences", text: "¿Qué música te gusta escuchar?" },
+  {
+    category: "Mid-chat Change · 2 Bubbles",
+    text: "Nos vemos a las 6 en el parque / mejor a las 7 por tráfico",
+    bubbles: [
+      "Nos vemos a las 6 en el parque",
+      "No espera mejor a las 7 porque hay mucho tráfico",
+    ],
+  },
+  {
+    category: "Project Status",
+    text: "Cómo vas con el proyecto? Ya casi terminas?",
+  },
+  { category: "Right Now", text: "Qué andas haciendo ahorita?" },
 ];
+
+const DEFAULT_SYSTEM_PROMPT =
+  "- Soy Kenji.\n- Vivo en México y estudio ciencia de datos.\n- Me gusta entrenar en el gym y trabajar en proyectos de IA.";
 
 const TEMPERATURE_PRESETS = [
   { label: "Focused", value: 0.4 },
@@ -118,6 +132,7 @@ export default function Playground() {
   const [maxTokens, setMaxTokens] = useState(128);
   const [seedInput, setSeedInput] = useState("");
 
+  const [systemPrompt, setSystemPrompt] = useState(DEFAULT_SYSTEM_PROMPT);
   const [intent, setIntent] = useState("");
   const [facts, setFacts] = useState("");
   const [useLocalFacts, setUseLocalFacts] = useState(false);
@@ -215,9 +230,16 @@ export default function Playground() {
     setError("");
   }
 
-  function applyProbe(text: string) {
-    if (chips.length >= 4) return;
-    setDraft(text);
+  function applyProbe(probe: ProbeCard) {
+    if (probe.bubbles && probe.bubbles.length > 1) {
+      if (probe.bubbles.length > 4) return;
+      setChips(probe.bubbles.slice(0, -1));
+      setDraft(probe.bubbles[probe.bubbles.length - 1]);
+      composerRef.current?.focus();
+      return;
+    }
+    setChips([]);
+    setDraft(probe.text);
     composerRef.current?.focus();
   }
 
@@ -269,6 +291,7 @@ export default function Playground() {
       top_p: topP,
       max_new_tokens: maxTokens,
       ...(parsedSeed !== undefined ? { seed: parsedSeed } : {}),
+      ...(systemPrompt.trim() ? { system_prompt: systemPrompt.trim() } : {}),
       intent,
       facts,
       include_local_facts: !!health?.local_facts_enabled && useLocalFacts,
@@ -468,32 +491,38 @@ export default function Playground() {
                   )}
                 </div>
 
-                {!allModels.length ? (
+                {!availableModels.length ? (
                   <div className="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-recessed)]/50 p-3.5 text-xs text-[var(--ink-muted)]">
-                    Connect to an inference server to list available model
-                    checkpoints.
+                    {health
+                      ? "No model checkpoints are currently available on the server."
+                      : "Connect to an inference server to list available model checkpoints."}
                   </div>
                 ) : !compare ? (
-                  <div role="radiogroup" className="space-y-2">
-                    {allModels.map((m) => {
+                  <div
+                    role="radiogroup"
+                    aria-label="Active checkpoint"
+                    className="space-y-2"
+                  >
+                    {availableModels.map((m) => {
                       const isSelected = m.model_id === activeSingleId;
                       const stage = inferStageBadge(m);
                       return (
-                        <button
+                        <label
                           key={m.model_id}
-                          type="button"
-                          role="radio"
-                          aria-checked={isSelected}
-                          disabled={!m.available}
-                          onClick={() => setSelectedModel(m.model_id)}
-                          className={`w-full text-left rounded-xl border p-3 transition ${
-                            !m.available
-                              ? "border-[var(--border)] bg-[var(--bg-recessed)]/40 opacity-55 cursor-not-allowed"
-                              : isSelected
-                                ? "border-[var(--olive)] bg-[var(--bg-olive-wash)]/75 shadow-2xs cursor-pointer"
-                                : "border-[var(--border)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] cursor-pointer"
+                          className={`block w-full text-left rounded-xl border p-3 transition cursor-pointer focus-within:ring-2 focus-within:ring-[var(--olive)]/40 ${
+                            isSelected
+                              ? "border-[var(--olive)] bg-[var(--bg-olive-wash)]/75 shadow-2xs"
+                              : "border-[var(--border)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]"
                           }`}
                         >
+                          <input
+                            type="radio"
+                            name="active-checkpoint"
+                            value={m.model_id}
+                            checked={isSelected}
+                            onChange={() => setSelectedModel(m.model_id)}
+                            className="sr-only"
+                          />
                           <div className="flex items-start justify-between gap-2">
                             <span className="text-xs font-semibold text-[var(--ink)] leading-snug">
                               {m.label}
@@ -517,21 +546,19 @@ export default function Playground() {
                           )}
                           <div className="mt-2 flex items-center justify-between gap-2 font-mono text-[10px] text-[var(--ink-subtle)]">
                             <span className="truncate">{m.model_id}</span>
-                            {m.sha256_short ? (
+                            {m.sha256_short && (
                               <span className="rounded bg-[var(--bg-recessed)] px-1.5 py-0.5 text-[var(--ink-muted)]">
                                 {m.sha256_short}
                               </span>
-                            ) : (
-                              !m.available && <span>Unavailable</span>
                             )}
                           </div>
-                        </button>
+                        </label>
                       );
                     })}
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {allModels.map((m) => {
+                    {availableModels.map((m) => {
                       const checked = activeCompareIds.includes(m.model_id);
                       const isOnlyChecked =
                         checked && activeCompareIds.length <= 1;
@@ -539,18 +566,16 @@ export default function Playground() {
                       return (
                         <label
                           key={m.model_id}
-                          className={`flex items-start gap-2.5 rounded-xl border p-3 transition ${
-                            !m.available
-                              ? "border-[var(--border)] bg-[var(--bg-recessed)]/40 opacity-55 cursor-not-allowed"
-                              : checked
-                                ? "border-[var(--olive)] bg-[var(--bg-olive-wash)]/70 cursor-pointer"
-                                : "border-[var(--border)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] cursor-pointer"
+                          className={`flex items-start gap-2.5 rounded-xl border p-3 transition cursor-pointer ${
+                            checked
+                              ? "border-[var(--olive)] bg-[var(--bg-olive-wash)]/70"
+                              : "border-[var(--border)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]"
                           }`}
                         >
                           <input
                             type="checkbox"
                             checked={checked}
-                            disabled={!m.available || isOnlyChecked}
+                            disabled={isOnlyChecked}
                             onChange={() => toggleCompareModel(m.model_id)}
                             className="mt-0.5 h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--olive)]"
                           />
@@ -575,6 +600,66 @@ export default function Playground() {
                     })}
                   </div>
                 )}
+              </div>
+
+              {/* System Prompt Preset */}
+              <div className="pt-5 border-t border-[var(--border)] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="rt-system-prompt"
+                    className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--ink-subtle)]"
+                  >
+                    System Prompt
+                  </label>
+                  <div className="flex items-center gap-1">
+                    {systemPrompt.trim() !== "" &&
+                      systemPrompt !== DEFAULT_SYSTEM_PROMPT && (
+                        <span className="rounded-full border border-[var(--olive-border)] bg-[var(--bg-olive-wash)] px-2 py-0.5 font-mono text-[10px] text-[var(--olive-ink)]">
+                          Custom
+                        </span>
+                      )}
+                    <button
+                      type="button"
+                      onClick={() => setSystemPrompt(DEFAULT_SYSTEM_PROMPT)}
+                      className={`rounded-full border px-2 py-0.5 font-mono text-[10px] transition cursor-pointer ${
+                        systemPrompt === DEFAULT_SYSTEM_PROMPT
+                          ? "border-[var(--olive)] bg-[var(--bg-olive-wash)] text-[var(--olive-ink)] font-semibold"
+                          : "border-[var(--border)] bg-[var(--bg-canvas)]/70 text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                      }`}
+                    >
+                      Default
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSystemPrompt("")}
+                      className={`rounded-full border px-2 py-0.5 font-mono text-[10px] transition cursor-pointer ${
+                        !systemPrompt.trim()
+                          ? "border-[var(--olive)] bg-[var(--bg-olive-wash)] text-[var(--olive-ink)] font-semibold"
+                          : "border-[var(--border)] bg-[var(--bg-canvas)]/70 text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                      }`}
+                    >
+                      Off
+                    </button>
+                  </div>
+                </div>
+
+                <textarea
+                  id="rt-system-prompt"
+                  rows={3}
+                  maxLength={2000}
+                  value={systemPrompt}
+                  onChange={(e) => setSystemPrompt(e.target.value)}
+                  placeholder="Optional persona grounding at top of <CONTEXT> (click Default to restore)"
+                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)]/60 px-3 py-2 text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-subtle)] focus:outline-none focus:border-[var(--olive)] focus:ring-2 focus:ring-[var(--olive)]/20"
+                />
+
+                <p className="text-[11px] leading-relaxed text-[var(--ink-muted)]">
+                  Pinned at the top of{" "}
+                  <code className="font-mono text-[var(--ink)]">
+                    &lt;CONTEXT&gt;
+                  </code>
+                  . Short factual bullets work best on this from-scratch decoder.
+                </p>
               </div>
 
               {/* Sampling & Decoding */}
@@ -784,11 +869,11 @@ export default function Playground() {
                     <span>Mexican Spanish Multi-Bubble Evaluation</span>
                   </div>
                   <h2 className="font-serif text-2xl sm:text-3xl font-medium tracking-tight text-[var(--ink)]">
-                    Test conversational Spanish &amp; persona recall
+                    Test casual Mexican Spanish &amp; multi-bubble timing
                   </h2>
                   <p className="text-xs sm:text-sm text-[var(--ink-muted)] leading-relaxed">
-                    Select a probe below to populate the composer, or type a
-                    multi-bubble WhatsApp-style turn in Spanish.
+                    Select a natural WhatsApp probe below to populate the
+                    composer, or type your own multi-bubble turn in Spanish.
                   </p>
                 </div>
 
@@ -797,9 +882,8 @@ export default function Playground() {
                     <button
                       key={probe.text}
                       type="button"
-                      disabled={chips.length >= 4}
-                      onClick={() => applyProbe(probe.text)}
-                      className="text-left rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)]/55 hover:border-[var(--olive-border)] hover:bg-[var(--bg-olive-wash)]/55 disabled:opacity-50 p-3.5 transition group cursor-pointer"
+                      onClick={() => applyProbe(probe)}
+                      className="text-left rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)]/55 hover:border-[var(--olive-border)] hover:bg-[var(--bg-olive-wash)]/55 p-3.5 transition group cursor-pointer"
                     >
                       <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-subtle)] group-hover:text-[var(--olive)]">
                         {probe.category}
