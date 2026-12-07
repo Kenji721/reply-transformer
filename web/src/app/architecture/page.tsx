@@ -222,7 +222,14 @@ export default function ArchitecturePage() {
               href="/training"
               className="inline-flex items-center gap-2 rounded-full border border-[var(--olive-border)] bg-[var(--bg-olive-wash)] hover:bg-[var(--bg-olive-wash)]/70 px-4 py-2 text-xs font-semibold text-[var(--olive-ink)] transition"
             >
-              <span>Read Training &amp; Benchmarks Story</span>
+              <span>Training Story</span>
+              <ArrowRightIcon className="w-3.5 h-3.5" />
+            </Link>
+            <Link
+              href="/benchmarks"
+              className="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-recessed)]/70 px-4 py-2 text-xs font-semibold text-[var(--ink)] transition"
+            >
+              <span>Benchmarks</span>
               <ArrowRightIcon className="w-3.5 h-3.5" />
             </Link>
             <Link
@@ -780,13 +787,22 @@ export default function ArchitecturePage() {
               Sealed Test, and Best-of-8 diagnostics.
             </p>
           </div>
-          <Link
-            href="/training"
-            className="shrink-0 inline-flex items-center gap-2 rounded-full bg-[var(--olive)] hover:bg-[var(--olive-deep)] px-5 py-2.5 text-xs font-semibold text-white transition shadow-2xs"
-          >
-            <span>Open Training &amp; Benchmarks</span>
-            <ArrowRightIcon className="w-3.5 h-3.5" />
-          </Link>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <Link
+              href="/training"
+              className="shrink-0 inline-flex items-center gap-2 rounded-full border border-[var(--olive-border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-canvas)] px-5 py-2.5 text-xs font-semibold text-[var(--olive-ink)] transition"
+            >
+              <span>Open Training Story</span>
+              <ArrowRightIcon className="w-3.5 h-3.5" />
+            </Link>
+            <Link
+              href="/benchmarks"
+              className="shrink-0 inline-flex items-center gap-2 rounded-full bg-[var(--olive)] hover:bg-[var(--olive-deep)] px-5 py-2.5 text-xs font-semibold text-white transition shadow-2xs"
+            >
+              <span>Explore Benchmarks</span>
+              <ArrowRightIcon className="w-3.5 h-3.5" />
+            </Link>
+          </div>
         </aside>
       </section>
     </main>

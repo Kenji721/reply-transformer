@@ -1,9 +1,18 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { ArrowRightIcon, SparklesIcon } from "@/components/Icons";
+import {
+  BEST_OF_8_ROWS,
+  BPB_COMPARISON,
+  KB20_RANKINGS,
+  MIDTRAIN_DELTAS,
+  PRETRAIN_CURVE,
+  SEALED_RANKINGS,
+  SFT_COMPARISON,
+} from "@/lib/benchmarks";
 
 export const metadata: Metadata = {
-  title: "Training & Benchmarks · Reply Transformer",
+  title: "Training · Reply Transformer",
   description:
     "Four-chapter story of training the 176.2M Spanish reply transformer from scratch: pretraining, conversational mid-training, post-training, and Qwen2.5-1.5B benchmarks.",
 };
@@ -39,152 +48,6 @@ const CHAPTERS = [
   },
 ] as const;
 
-const PRETRAIN_CURVE = [
-  { step: "15,259", tokens: "1.00B", lr: "3.0e−4", web: "1.1239", oasst: "0.8491" },
-  { step: "30,518", tokens: "2.00B", lr: "3.0e−4", web: "1.0824", oasst: "0.8078" },
-  { step: "54,932", tokens: "3.60B", lr: "3.0e−4", web: "1.0577", oasst: "0.7813" },
-  { step: "61,036", tokens: "4.00B", lr: "3.0e−5", web: "1.0143", oasst: "0.7024", final: true },
-];
-
-const MIDTRAIN_DELTAS = [
-  { split: "ChatSubs ES Dev", before: "1.4330", after: "1.1378", delta: "−0.2952 BPB", note: "Major spoken-turn gain" },
-  { split: "Web Spanish Dev", before: "1.0143", after: "1.0039", delta: "−0.0104 BPB", note: "Replay preserved fluency" },
-  { split: "OASST1 ES Dev", before: "0.7024", after: "0.7099", delta: "+0.0075 BPB", note: "Held within noise" },
-  { split: "WhatsApp v3 Dev", before: "2.1334", after: "2.1398", delta: "+0.0064 BPB", note: "Needs SFT for speaker voice" },
-];
-
-const SFT_COMPARISON = [
-  { run: "Scratch 4.0B → v3.1 2× SFT", updates: "256 (1 ep)", wa: "1.6957", synth: "1.0490", highlight: false },
-  { run: "Scratch 8.4B → Epoch 1 (selected)", updates: "256 (1 ep)", wa: "1.6038", synth: "0.9508", highlight: true },
-  { run: "Scratch 8.4B → Epoch 2 (overfit check)", updates: "512 (2 ep)", wa: "1.6509", synth: "1.0559", highlight: false },
-  { run: "Qwen2.5-1.5B → LoRA (scale = 2.0)", updates: "256 (1 ep)", wa: "1.6376", synth: "0.9473", highlight: false },
-];
-
-const BPB_COMPARISON = [
-  { model: "Frozen base (4.0B · 176.2M)", wa: "2.1334", synth: "1.3862", sealed: "1.4080", bestWa: false, bestSealed: false },
-  { model: "Mid-train base (8.4B · 176.2M)", wa: "2.1398", synth: "1.3703", sealed: "1.3806", bestWa: false, bestSealed: false },
-  { model: "Mid-train SFT (8.4B · 176.2M)", wa: "1.6038", synth: "0.9508", sealed: "0.9828", bestWa: true, bestSealed: false },
-  { model: "Final scratch DPO (8.4B · 176.2M)", wa: "1.6909", synth: "1.0653", sealed: "1.0748", bestWa: false, bestSealed: false },
-  { model: "Qwen2.5-1.5B Base (0-shot · 1.54B)", wa: "1.9362", synth: "1.2120", sealed: "1.2089", bestWa: false, bestSealed: false },
-  { model: "Qwen2.5-1.5B LoRA (256u · 1.54B)", wa: "1.6376", synth: "0.9473", sealed: "0.9223", bestWa: false, bestSealed: true },
-];
-
-const KB20_RANKINGS = [
-  {
-    name: "Final Scratch DPO (176.2M)",
-    share: 35.83,
-    sense: "0.917",
-    voice: "1.333",
-    persona: "0.750",
-    mae: "0.0094",
-    wa40Fail: "0.0%",
-    accent: true,
-  },
-  {
-    name: "Qwen2.5-1.5B LoRA (1.54B)",
-    share: 35.83,
-    sense: "0.950",
-    voice: "1.367",
-    persona: "1.250",
-    mae: "0.0415",
-    wa40Fail: "0.0%",
-    accent: true,
-  },
-  {
-    name: "Mid-Train SFT (176.2M)",
-    share: 28.33,
-    sense: "0.850",
-    voice: "1.467",
-    persona: "0.750",
-    mae: "0.0363",
-    wa40Fail: "2.5%",
-    accent: false,
-  },
-  {
-    name: "Qwen2.5-1.5B Base (0-shot)",
-    share: 0.0,
-    sense: "0.300",
-    voice: "0.000",
-    persona: "0.333",
-    mae: "0.2717",
-    wa40Fail: "75.0%",
-    accent: false,
-  },
-];
-
-const SEALED_RANKINGS = [
-  {
-    name: "Qwen2.5-1.5B LoRA (1.54B)",
-    share: 45.71,
-    sense: "1.086",
-    voice: "1.429",
-    persona: "1.000",
-    mae: "0.0171",
-    note: "51.43% pairwise vs. scratch",
-    accent: false,
-  },
-  {
-    name: "Final Scratch DPO (176.2M)",
-    share: 34.29,
-    sense: "0.886",
-    voice: "1.314",
-    persona: "1.053",
-    mae: "0.0100",
-    note: "48.57% pairwise · lowest MAE · highest persona",
-    accent: true,
-  },
-  {
-    name: "Mid-Train SFT (176.2M)",
-    share: 20.0,
-    sense: "0.571",
-    voice: "1.229",
-    persona: "0.842",
-    mae: "0.0171",
-    note: "0.0% sealed hard failures",
-    accent: false,
-  },
-  {
-    name: "Qwen2.5-1.5B Base (0-shot)",
-    share: 0.0,
-    sense: "0.171",
-    voice: "0.029",
-    persona: "0.579",
-    mae: "0.2602",
-    note: "80.0% sealed hard failures",
-    accent: false,
-  },
-];
-
-const BEST_OF_8_ROWS = [
-  {
-    label: "Final Scratch DPO (8.4B · 176.2M)",
-    pass1: 27.5,
-    pass8: 68.0,
-    fraction: "17 / 25",
-    sense: "1.070 → 1.84",
-    failures: "71 drift · 26 hallucination",
-    highlight: true,
-  },
-  {
-    label: "Previous Scratch DPO (4.0B · 176.2M)",
-    pass1: 19.5,
-    pass8: 60.0,
-    fraction: "15 / 25",
-    sense: "0.915 → 1.72",
-    failures: "87 drift · 23 hallucination",
-    highlight: false,
-  },
-  {
-    label: "Qwen2.5-1.5B LoRA (1.54B)",
-    pass1: 16.0,
-    pass8: 48.0,
-    fraction: "12 / 25",
-    sense: "0.950 → 1.64",
-    failures: "88 drift · 34 hallucination",
-    highlight: false,
-  },
-];
-
 export default function TrainingPage() {
   return (
     <main className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-14">
@@ -193,7 +56,7 @@ export default function TrainingPage() {
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="space-y-3 max-w-3xl">
             <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--olive)]">
-              Training Story &amp; Benchmarks · ModernDecoder
+              Training Story · ModernDecoder
             </p>
             <h1 className="font-serif text-4xl sm:text-5xl font-medium tracking-tight text-[var(--ink)] leading-[1.08]">
               From Spanish Prose to a WhatsApp Reply
@@ -212,6 +75,13 @@ export default function TrainingPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <Link
+              href="/benchmarks"
+              className="inline-flex items-center gap-2 rounded-full border border-[var(--olive-border)] bg-[var(--bg-olive-wash)] hover:bg-[var(--bg-olive-wash)]/70 px-4 py-2 text-xs font-semibold text-[var(--olive-ink)] transition"
+            >
+              <span>Open Benchmarks Suite</span>
+              <ArrowRightIcon className="w-3.5 h-3.5" />
+            </Link>
             <Link
               href="/architecture"
               className="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-recessed)]/70 px-4 py-2 text-xs font-medium text-[var(--ink)] transition"
@@ -888,8 +758,15 @@ export default function TrainingPage() {
           </p>
           <div className="flex flex-wrap gap-3 pt-1">
             <Link
-              href="/"
+              href="/benchmarks"
               className="inline-flex items-center gap-2 rounded-full bg-[var(--olive)] hover:bg-[var(--olive-deep)] px-5 py-2 text-xs font-semibold text-white transition"
+            >
+              <span>Open Benchmarks Suite</span>
+              <ArrowRightIcon className="w-3.5 h-3.5" />
+            </Link>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2 rounded-full border border-[var(--olive-border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-canvas)] px-5 py-2 text-xs font-semibold text-[var(--olive-ink)] transition"
             >
               <span>Try Updated Playground Presets</span>
               <ArrowRightIcon className="w-3.5 h-3.5" />

@@ -511,9 +511,16 @@ export default function Playground() {
             </button>
             <Link
               href="/architecture"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--amber-border)] bg-[var(--bg-surface)] hover:bg-white px-3.5 py-2 text-xs font-medium text-[var(--ink)] transition"
+            >
+              <span>Explore Architecture</span>
+              <ArrowRightIcon className="w-3.5 h-3.5" />
+            </Link>
+            <Link
+              href="/benchmarks"
               className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--olive)] hover:bg-[var(--olive-deep)] px-3.5 py-2 text-xs font-medium text-white transition"
             >
-              <span>Explore Architecture &amp; Benchmarks</span>
+              <span>View Benchmarks</span>
               <ArrowRightIcon className="w-3.5 h-3.5" />
             </Link>
           </div>

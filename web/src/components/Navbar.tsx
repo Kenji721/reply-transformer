@@ -266,6 +266,7 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
   const isPlayground = pathname === "/";
   const isArchitecture = pathname.startsWith("/architecture");
   const isTraining = pathname.startsWith("/training");
+  const isBenchmarks = pathname.startsWith("/benchmarks");
 
   return (
     <Connection.Provider
@@ -333,7 +334,18 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
                   : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
               }`}
             >
-              Training &amp; Benchmarks
+              Training
+            </Link>
+            <Link
+              href="/benchmarks"
+              aria-current={isBenchmarks ? "page" : undefined}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition ${
+                isBenchmarks
+                  ? "bg-[var(--olive)] text-white shadow-xs"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              }`}
+            >
+              Benchmarks
             </Link>
             {customBase && (
               <a
@@ -421,7 +433,18 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
                 : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
             }`}
           >
-            Training &amp; Benchmarks
+            Training
+          </Link>
+          <Link
+            href="/benchmarks"
+            aria-current={isBenchmarks ? "page" : undefined}
+            className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition ${
+              isBenchmarks
+                ? "bg-[var(--olive)] text-white"
+                : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            }`}
+          >
+            Benchmarks
           </Link>
           {customBase && (
             <a
