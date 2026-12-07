@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import BenchmarkEpisodes from "@/components/BenchmarkEpisodes";
 import BenchmarkExplorer from "@/components/BenchmarkExplorer";
 import { ArrowRightIcon, SparklesIcon } from "@/components/Icons";
 import { EVAL_PROTOCOLS, MODEL_COMPARATORS } from "@/lib/benchmarks";
@@ -71,6 +72,13 @@ export default function BenchmarksPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <Link
+              href="#episodes"
+              className="inline-flex items-center gap-2 rounded-full border border-[var(--olive-border)] bg-[var(--bg-olive-wash)] hover:bg-[var(--bg-olive-wash)]/70 px-4 py-2 text-xs font-semibold text-[var(--olive-ink)] transition"
+            >
+              <span>Sample Episodes</span>
+              <ArrowRightIcon className="w-3.5 h-3.5" />
+            </Link>
             <Link
               href="/training"
               className="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-recessed)]/70 px-4 py-2 text-xs font-medium text-[var(--ink)] transition"
@@ -162,6 +170,11 @@ export default function BenchmarksPage() {
       {/* 3 · Interactive Benchmark Explorer */}
       <div className="pt-8 border-t border-[var(--border)]">
         <BenchmarkExplorer />
+      </div>
+
+      {/* 4 · Sample Fictional Benchmark Episodes & Full 20 Questions */}
+      <div id="episodes" className="scroll-mt-24 pt-8 border-t border-[var(--border)]">
+        <BenchmarkEpisodes />
       </div>
 
       {/* 4 · Against What We Evaluated + Honest Limitations */}
