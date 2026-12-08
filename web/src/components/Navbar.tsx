@@ -60,7 +60,7 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthStatus, setHealthStatus] =
     useState<ConnectionContextValue["healthStatus"]>("connecting");
-  const inFlightRef = useRef(false);
+  const [healthCheckVersion, setHealthCheckVersion] = useState(0);
 
   const [pendingQuery, setPendingQuery] = useState<{
     url: string;
@@ -140,9 +140,8 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
     let active = true;
     setHealthStatus("connecting");
 
-    async function poll() {
-      if (!active || inFlightRef.current) return;
-      inFlightRef.current = true;
+    async function checkHealth() {
+      if (!active) return;
       try {
         const data = await fetchHealth(customBase);
         if (!active) return;
@@ -168,18 +167,15 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
         }
         setHealth(null);
         setHealthStatus("offline");
-      } finally {
-        inFlightRef.current = false;
       }
     }
 
-    void poll();
-    const timer = setInterval(poll, 15000);
+    // Health checks wake the GPU. Never poll a serverless inference endpoint.
+    void checkHealth();
     return () => {
       active = false;
-      clearInterval(timer);
     };
-  }, [canPollHealth, customBase, customToken, handleUnauthorized]);
+  }, [canPollHealth, customBase, customToken, handleUnauthorized, healthCheckVersion]);
 
   function configure() {
     setDraftUrl(customBase);
@@ -360,8 +356,13 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
+            <button
+              type="button"
+              onClick={() => setHealthCheckVersion((version) => version + 1)}
+              disabled={healthStatus === "connecting"}
+              title="Last connection check. Click to check again (may wake the GPU)."
+              aria-label="Check inference backend connection"
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer disabled:cursor-wait ${
                 healthStatus === "connected"
                   ? "border-[var(--olive-border)] bg-[var(--bg-olive-wash)] text-[var(--olive-ink)]"
                   : "border-[var(--amber-border)] bg-[var(--amber-bg)] text-[var(--amber-ink)]"
@@ -370,13 +371,13 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
                   healthStatus === "connected"
-                    ? "bg-[var(--olive)] animate-pulse"
+                    ? "bg-[var(--olive)]"
                     : "bg-[var(--amber-ink)]"
                 }`}
               />
               <span className="hidden sm:inline">
                 {healthStatus === "connected" && health
-                  ? `Connected · ${health.device.toUpperCase()}`
+                  ? `Last check OK · ${health.device.toUpperCase()}`
                   : healthStatus === "connecting"
                     ? "Warming GPU…"
                     : "Server Offline"}
@@ -388,7 +389,8 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
                     ? "Warming GPU…"
                     : "Offline"}
               </span>
-            </span>
+              <RefreshIcon className="w-3 h-3" />
+            </button>
 
             <button
               type="button"
