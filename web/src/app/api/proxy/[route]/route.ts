@@ -150,13 +150,21 @@ async function forwardRequest(
 
 export async function GET(req: NextRequest, context: RouteContext) {
   const { route } = await context.params;
-  if (route !== "health") {
+  if (route === "health") {
+    // Old browser bundles poll this path every 15 seconds. Do not wake the GPU.
+    console.info("Legacy health poll blocked; refresh the playground.");
+    return NextResponse.json(
+      { error: "This client is outdated. Refresh the playground to reconnect." },
+      { status: 410, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+  if (route !== "health-check") {
     return NextResponse.json(
       { error: "Not found." },
       { status: 404, headers: { "Cache-Control": "no-store" } },
     );
   }
-  return forwardRequest(req, route, "GET");
+  return forwardRequest(req, "health", "GET");
 }
 
 export async function POST(req: NextRequest, context: RouteContext) {

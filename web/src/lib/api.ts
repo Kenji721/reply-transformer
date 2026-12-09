@@ -184,7 +184,7 @@ async function requestInference<T>(
   const cleanBase = customBase.trim().replace(/\/+$/, "");
   const target = cleanBase
     ? `${cleanBase}/api/${route}`
-    : `/api/proxy/${route}`;
+    : `/api/proxy/${route === "health" ? "health-check" : route}`;
 
   const headers: Record<string, string> = {};
   if (body !== undefined) {
